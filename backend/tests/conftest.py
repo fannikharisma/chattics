@@ -117,9 +117,9 @@ def client(
 
 def make_tenant(db: Session, name: str = "Northwind Foods") -> uuid.UUID:
     """Insert an active Tenant and return its id."""
-    return ensure_tenant(db, name)
-
-
+    tenant_id = ensure_tenant(db, name)
+    db.commit()
+    return tenant_id
 def make_user(
     db: Session,
     tenant_id: uuid.UUID,
@@ -138,9 +138,8 @@ def make_user(
             text("update users set status = :status where id = :user_id"),
             {"status": status, "user_id": user_id},
         )
+    db.commit()
     return user_id
-
-
 def make_platform_admin(
     db: Session,
     email: str = "platform@chattics.test",
@@ -153,6 +152,7 @@ def make_platform_admin(
             text("update users set status = :status where id = :user_id"),
             {"status": status, "user_id": user_id},
         )
+    db.commit()
     return user_id
 
 

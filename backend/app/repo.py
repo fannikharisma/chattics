@@ -482,3 +482,94 @@ def connect_data_source(
     )
     return result.rowcount == 1
 #End of Task 05-03
+
+#Start of Task 06-03
+@dataclass(frozen=True, slots=True)
+class ModelSettingsRecord:
+    provider: str | None
+    model_name: str | None
+    address: str | None
+    api_key_encrypted: str | None
+    status: str
+    tested_at: datetime | None
+
+
+def get_model_settings(
+    session: Session, tenant_id: UUID
+) -> ModelSettingsRecord | None:
+    """The Tenant's one model row. Tenant filter is in the SQL."""
+    row = session.execute(
+        text(
+            "select provider, model_name, address, api_key_encrypted, status, "
+            "tested_at from model_settings where tenant_id = :tenant_id"
+        ),
+        {"tenant_id": tenant_id},
+    ).mappings().one_or_none()
+    return ModelSettingsRecord(**dict(row)) if row is not None else None
+
+
+def record_model_settings_test(
+    session: Session,
+    tenant_id: UUID,
+    *,
+    fingerprint: str,
+) -> None:
+    """Store a passing test as pending. The caller commits.
+
+    Only the fingerprint and test time change: provider, model, address and the
+    key stay whatever was saved before. Nothing becomes the live model yet.
+    """
+    session.execute(
+        text(
+            """
+            insert into model_settings (tenant_id, test_fingerprint, tested_at)
+            values (:tenant_id, :fingerprint, now())
+            on conflict (tenant_id) do update set
+                test_fingerprint = excluded.test_fingerprint,
+                tested_at = excluded.tested_at
+            """
+        ),
+        {"tenant_id": tenant_id, "fingerprint": fingerprint},
+    )
+
+
+def save_model_settings(
+    session: Session,
+    tenant_id: UUID,
+    *,
+    provider: str,
+    model_name: str,
+    address: str,
+    api_key_encrypted: str | None,
+    fingerprint: str,
+) -> bool:
+    """Flip a tested row to working. False means no matching test.
+
+    ``api_key_encrypted`` is None when the Admin left the key field empty, so
+    the existing ciphertext is kept untouched.
+    """
+    result = session.execute(
+        text(
+            """
+            update model_settings
+            set provider = :provider,
+                model_name = :model_name,
+                address = :address,
+                api_key_encrypted = coalesce(
+                    cast(:api_key_encrypted as text), api_key_encrypted
+                ),
+                status = 'working'
+            where tenant_id = :tenant_id and test_fingerprint = :fingerprint
+            """
+        ),
+        {
+            "tenant_id": tenant_id,
+            "provider": provider,
+            "model_name": model_name,
+            "address": address,
+            "api_key_encrypted": api_key_encrypted,
+            "fingerprint": fingerprint,
+        },
+    )
+    return result.rowcount == 1
+#End of Task 06-03
