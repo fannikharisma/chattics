@@ -58,6 +58,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/model-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Model Settings */
+        get: operations["read_model_settings_api_model_settings_get"];
+        /** Save Model Settings Endpoint */
+        put: operations["save_model_settings_endpoint_api_model_settings_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/model-settings/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Test Model */
+        post: operations["test_model_api_model_settings_test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/data-source/fields": {
         parameters: {
             query?: never;
@@ -365,6 +400,70 @@ export interface components {
             /** Menus */
             menus: string[];
         };
+        /** ModelChecklistItemResponse */
+        ModelChecklistItemResponse: {
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Passed */
+            passed: boolean;
+        };
+        /** ModelSettingsRequest */
+        ModelSettingsRequest: {
+            /** Provider */
+            provider: string;
+            /**
+             * Model Name
+             * @default
+             */
+            model_name: string;
+            /**
+             * Address
+             * @default
+             */
+            address: string;
+            /**
+             * Api Key
+             * @default
+             */
+            api_key: string;
+        };
+        /** ModelSettingsResponse */
+        ModelSettingsResponse: {
+            /** Provider */
+            provider: string | null;
+            /** Model Name */
+            model_name: string | null;
+            /** Address */
+            address: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "not_set" | "working";
+            /** Tested At */
+            tested_at: string | null;
+            /** Key Saved */
+            key_saved: boolean;
+        };
+        /** ModelTestErrorResponse */
+        ModelTestErrorResponse: {
+            /** Code */
+            code: string;
+            /** Message */
+            message: string;
+        };
+        /** ModelTestResponse */
+        ModelTestResponse: {
+            /** Checklist */
+            checklist: components["schemas"]["ModelChecklistItemResponse"][];
+            /** Duration Ms */
+            duration_ms: number;
+            /** Message */
+            message: string;
+            error: components["schemas"]["ModelTestErrorResponse"] | null;
+        };
         /** SelectedTenantRequest */
         SelectedTenantRequest: {
             /**
@@ -554,6 +653,92 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MeResponse"];
+                };
+            };
+        };
+    };
+    read_model_settings_api_model_settings_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelSettingsResponse"];
+                };
+            };
+        };
+    };
+    save_model_settings_endpoint_api_model_settings_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ModelSettingsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelSettingsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    test_model_api_model_settings_test_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ModelSettingsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelTestResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

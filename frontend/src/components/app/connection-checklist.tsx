@@ -6,9 +6,11 @@ import type { ConnectionChecklistItem } from "@/lib/types";
 export function ConnectionChecklist({
   items,
   error,
+  failureTitle = "Connection failed",
 }: {
   items: ConnectionChecklistItem[];
   error: string | null;
+  failureTitle?: string;
 }) {
   return (
     <div>
@@ -53,7 +55,7 @@ export function ConnectionChecklist({
           role="alert"
           className="mt-3 rounded-card bg-danger-bg px-4 py-3 text-sm text-destructive"
         >
-          <p className="font-medium">Connection failed</p>
+          <p className="font-medium">{failureTitle}</p>
           <p className="mt-0.5">{error}</p>
         </div>
       )}

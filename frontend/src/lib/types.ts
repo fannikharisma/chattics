@@ -18,3 +18,6 @@ export type ConnectionTableSummary =
   components["schemas"]["TableSummaryResponse"];
 export type ConnectionTest = components["schemas"]["ConnectionTestResponse"];
 export type DataSource = components["schemas"]["DataSourceResponse"];
+
+export type ModelSettings = components["schemas"]["ModelSettingsResponse"];
+export type ModelTest = components["schemas"]["ModelTestResponse"];

@@ -54,7 +54,7 @@ class ModelSettingsResponse(BaseModel):
     key_saved: bool
 
 
-class ChecklistItemResponse(BaseModel):
+class ModelChecklistItemResponse(BaseModel):
     key: str
     label: str
     passed: bool
@@ -66,7 +66,7 @@ class ModelTestErrorResponse(BaseModel):
 
 
 class ModelTestResponse(BaseModel):
-    checklist: list[ChecklistItemResponse]
+    checklist: list[ModelChecklistItemResponse]
     duration_ms: int
     message: str
     error: ModelTestErrorResponse | None
@@ -152,7 +152,7 @@ def _settings_response(
 def _test_response(result) -> ModelTestResponse:
     return ModelTestResponse(
         checklist=[
-            ChecklistItemResponse(
+            ModelChecklistItemResponse(
                 key=item.key, label=item.label, passed=item.passed
             )
             for item in result.checklist
