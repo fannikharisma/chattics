@@ -47,6 +47,10 @@ uv run uvicorn app.main:app --reload --port 8000
 required; `.env.example` lists every name with dummy values. The API description
 is at http://localhost:8000/docs.
 
+`ENCRYPTION_KEY` decrypts every Tenant's saved model API key. Rotating it makes
+existing keys unreadable, so every Tenant must re-enter their model key.
+Rotation is out of scope for now.
+
 Start the frontend (port 3000) in a second terminal:
 
 ```bash

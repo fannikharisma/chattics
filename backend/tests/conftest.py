@@ -94,6 +94,7 @@ def client(
     db: Session,
     fake_ai: FakeAI,
     fake_connector: FakeConnector,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> Iterator[TestClient]:
     """The app with its real edges replaced by test doubles and the test database."""
     app.dependency_overrides[get_settings] = lambda: settings
@@ -102,6 +103,11 @@ def client(
     app.dependency_overrides[get_connector_factory] = (
         lambda: lambda fields: fake_connector
     )
+
+    # Crypto reads get_settings() directly, not through FastAPI, so the
+    # dependency override above does not reach it. Bind it to the test key.
+    monkeypatch.setattr("app.crypto.get_settings", lambda: settings)
+
     try:
         with TestClient(app) as test_client:
             yield test_client
