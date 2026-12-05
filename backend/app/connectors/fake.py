@@ -92,8 +92,10 @@ class FakeConnector:
     partial failures without touching a real warehouse.
     """
 
-    def __init__(self, fail_at: str | None = None) -> None:
+    def __init__(self, fail_at: str | None = None, fail_runs: int = 0) -> None:
         self._fail_at = fail_at
+        self._fail_runs = fail_runs
+        self.runs: list[str] = []
     
     def declare_connection_fields(self) -> list[ConnectionField]:
         return [
@@ -171,6 +173,14 @@ class FakeConnector:
         self._read_order(query_text)
 
     def run(self, query_text: str, row_cap: int) -> ResultSet:
+        self.runs.append(query_text)
+        if self._fail_runs > 0:
+            self._fail_runs -= 1
+            raise AppError(
+                "query_failed",
+                "The Query could not run. Try asking again in a moment.",
+                500,
+            )
         statement, tables = self._read_order(query_text)
         if len(tables) != 1:
             raise AppError(

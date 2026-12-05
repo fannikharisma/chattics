@@ -573,3 +573,195 @@ def save_model_settings(
     )
     return result.rowcount == 1
 #End of Task 06-03
+
+#Start of Task 07-05
+@dataclass(frozen=True, slots=True)
+class TenantSettingsRecord:
+    maximum_period_days: int
+
+
+def get_tenant_settings(
+    session: Session, tenant_id: UUID
+) -> TenantSettingsRecord:
+    """The Tenant's period rule; the schema default when no row exists yet."""
+    maximum = session.execute(
+        text(
+            "select maximum_period_days from tenant_settings "
+            "where tenant_id = :tenant_id"
+        ),
+        {"tenant_id": tenant_id},
+    ).scalar_one_or_none()
+    return TenantSettingsRecord(maximum_period_days=730 if maximum is None else maximum)
+
+
+@dataclass(frozen=True, slots=True)
+class ConversationRecord:
+    id: UUID
+    user_id: UUID
+    title: str
+
+
+def get_conversation(
+    session: Session,
+    tenant_id: UUID,
+    conversation_id: UUID,
+    user_id: UUID,
+) -> ConversationRecord | None:
+    """One Conversation the caller owns. Tenant and owner filters are in the SQL."""
+    row = session.execute(
+        text(
+            """
+            select id, user_id, title from conversations
+            where tenant_id = :tenant_id
+              and id = :conversation_id
+              and user_id = :user_id
+            """
+        ),
+        {
+            "tenant_id": tenant_id,
+            "conversation_id": conversation_id,
+            "user_id": user_id,
+        },
+    ).mappings().one_or_none()
+    return ConversationRecord(**dict(row)) if row is not None else None
+
+
+def list_kpis(session: Session, tenant_id: UUID) -> list["KpiBrief"]:
+    """Every saved KPI of the Tenant, shaped for the briefing.
+
+    Three queries whatever the KPI count: the KPIs, their input labels and
+    their rules.
+    """
+    from app.briefing import KpiBrief
+
+    rows = session.execute(
+        text(
+            """
+            select id, name, also_called, description, grain, time_column,
+                   formula, default_period_days, unit
+            from kpis
+            where tenant_id = :tenant_id
+            order by lower(name)
+            """
+        ),
+        {"tenant_id": tenant_id},
+    ).mappings().all()
+    inputs: dict[UUID, list[str]] = {}
+    for row in session.execute(
+        text(
+            "select kpi_id, label from kpi_inputs "
+            "where tenant_id = :tenant_id order by created_at"
+        ),
+        {"tenant_id": tenant_id},
+    ).mappings():
+        inputs.setdefault(row["kpi_id"], []).append(row["label"])
+    rules: dict[UUID, list[str]] = {}
+    for row in session.execute(
+        text(
+            "select kpi_id, rule from kpi_rules "
+            "where tenant_id = :tenant_id order by created_at"
+        ),
+        {"tenant_id": tenant_id},
+    ).mappings():
+        rules.setdefault(row["kpi_id"], []).append(row["rule"])
+    return [
+        KpiBrief(
+            name=row["name"],
+            grain=row["grain"],
+            time_column=row["time_column"],
+            formula=row["formula"],
+            also_called=row["also_called"],
+            description=row["description"],
+            unit=row["unit"],
+            default_period_days=row["default_period_days"],
+            inputs=tuple(inputs.get(row["id"], ())),
+            rules=tuple(rules.get(row["id"], ())),
+            id=row["id"],
+        )
+        for row in rows
+    ]
+
+
+def add_message(
+    session: Session,
+    tenant_id: UUID,
+    conversation_id: UUID,
+    role: str,
+    kind: str,
+    content: dict[str, Any],
+) -> UUID:
+    """One message row. The caller commits."""
+    return session.execute(
+        text(
+            """
+            insert into messages (tenant_id, conversation_id, role, kind, content)
+            values (:tenant_id, :conversation_id, :role, :kind,
+                    cast(:content as jsonb))
+            returning id
+            """
+        ),
+        {
+            "tenant_id": tenant_id,
+            "conversation_id": conversation_id,
+            "role": role,
+            "kind": kind,
+            "content": json.dumps(content),
+        },
+    ).scalar_one()
+
+
+def add_query_log(
+    session: Session,
+    tenant_id: UUID,
+    *,
+    user_id: UUID,
+    conversation_id: UUID | None,
+    question: str,
+    query_text: str | None,
+    query_template: str | None,
+    period_days: int | None,
+    kpi_id: UUID | None,
+    assumption_text: str | None,
+    verdict: str,
+    result: str,
+    row_count: int | None,
+    duration_ms: int | None,
+    trimmed: bool,
+    retry_note: str | None,
+    checks: dict[str, str],
+) -> None:
+    """The permanent record of one ask. The caller commits."""
+    session.execute(
+        text(
+            """
+            insert into query_log
+                (tenant_id, user_id, conversation_id, question, query_text,
+                 query_template, period_days, kpi_id, assumption_text, verdict,
+                 result, row_count, duration_ms, trimmed, retry_note, checks)
+            values
+                (:tenant_id, :user_id, :conversation_id, :question, :query_text,
+                 :query_template, :period_days, :kpi_id, :assumption_text,
+                 :verdict, :result, :row_count, :duration_ms, :trimmed,
+                 :retry_note, cast(:checks as jsonb))
+            """
+        ),
+        {
+            "tenant_id": tenant_id,
+            "user_id": user_id,
+            "conversation_id": conversation_id,
+            "question": question,
+            "query_text": query_text,
+            "query_template": query_template,
+            "period_days": period_days,
+            "kpi_id": kpi_id,
+            "assumption_text": assumption_text,
+            "verdict": verdict,
+            "result": result,
+            "row_count": row_count,
+            "duration_ms": duration_ms,
+            "trimmed": trimmed,
+            "retry_note": retry_note,
+            "checks": json.dumps(checks),
+        },
+    )
+#End of Task 07-05

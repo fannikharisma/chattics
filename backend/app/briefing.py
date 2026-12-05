@@ -93,6 +93,7 @@ class KpiBrief:
     default_period_days: int | None = None
     inputs: tuple[str, ...] = ()
     rules: tuple[str, ...] = ()
+    id: UUID | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -206,3 +207,5 @@ def build_briefing(
         "previous_result": previous_result,
         "question": question,
     }
+
+    
