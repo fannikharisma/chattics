@@ -689,14 +689,16 @@ def add_message(
     role: str,
     kind: str,
     content: dict[str, Any],
+    query_log_id: UUID | None = None,
 ) -> UUID:
     """One message row. The caller commits."""
     return session.execute(
         text(
             """
-            insert into messages (tenant_id, conversation_id, role, kind, content)
+            insert into messages
+                (tenant_id, conversation_id, role, kind, content, query_log_id)
             values (:tenant_id, :conversation_id, :role, :kind,
-                    cast(:content as jsonb))
+                    cast(:content as jsonb), :query_log_id)
             returning id
             """
         ),
@@ -706,6 +708,7 @@ def add_message(
             "role": role,
             "kind": kind,
             "content": json.dumps(content),
+            "query_log_id": query_log_id,
         },
     ).scalar_one()
 
@@ -729,9 +732,9 @@ def add_query_log(
     trimmed: bool,
     retry_note: str | None,
     checks: dict[str, str],
-) -> None:
+) -> UUID:
     """The permanent record of one ask. The caller commits."""
-    session.execute(
+    return session.execute(
         text(
             """
             insert into query_log
@@ -743,6 +746,7 @@ def add_query_log(
                  :query_template, :period_days, :kpi_id, :assumption_text,
                  :verdict, :result, :row_count, :duration_ms, :trimmed,
                  :retry_note, cast(:checks as jsonb))
+            returning id
             """
         ),
         {
@@ -763,5 +767,180 @@ def add_query_log(
             "retry_note": retry_note,
             "checks": json.dumps(checks),
         },
-    )
+    ).scalar_one()
 #End of Task 07-05
+
+#Start of Task 07-06
+CONVERSATION_PLACEHOLDER_TITLE = "New conversation"
+
+_TITLE_LENGTH = 80
+
+
+@dataclass(frozen=True, slots=True)
+class ConversationSummary:
+    id: UUID
+    title: str
+    updated_at: datetime
+
+
+def list_conversations(
+    session: Session, tenant_id: UUID, user_id: UUID
+) -> list[ConversationSummary]:
+    """The caller's own Conversations, newest first."""
+    rows = session.execute(
+        text(
+            """
+            select id, title, updated_at from conversations
+            where tenant_id = :tenant_id and user_id = :user_id
+            order by updated_at desc, id desc
+            """
+        ),
+        {"tenant_id": tenant_id, "user_id": user_id},
+    ).mappings().all()
+    return [ConversationSummary(**dict(row)) for row in rows]
+
+
+def create_conversation(
+    session: Session, tenant_id: UUID, user_id: UUID
+) -> UUID:
+    """An empty Conversation with a placeholder title. The caller commits."""
+    return session.execute(
+        text(
+            """
+            insert into conversations (tenant_id, user_id, title)
+            values (:tenant_id, :user_id, :title)
+            returning id
+            """
+        ),
+        {
+            "tenant_id": tenant_id,
+            "user_id": user_id,
+            "title": CONVERSATION_PLACEHOLDER_TITLE,
+        },
+    ).scalar_one()
+
+
+def record_conversation_activity(
+    session: Session, tenant_id: UUID, conversation_id: UUID, question: str
+) -> None:
+    """Move the Conversation to the top and title it from its first Question."""
+    session.execute(
+        text(
+            """
+            update conversations
+            set updated_at = now(),
+                title = case
+                    when title = :placeholder then :title
+                    else title
+                end
+            where tenant_id = :tenant_id and id = :conversation_id
+            """
+        ),
+        {
+            "tenant_id": tenant_id,
+            "conversation_id": conversation_id,
+            "placeholder": CONVERSATION_PLACEHOLDER_TITLE,
+            "title": question[:_TITLE_LENGTH],
+        },
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class MessageRecord:
+    id: UUID
+    role: str
+    kind: str
+    content: dict[str, Any]
+    verdict: str | None
+    created_at: datetime
+
+
+def list_messages(
+    session: Session, tenant_id: UUID, conversation_id: UUID, user_id: UUID
+) -> list[MessageRecord]:
+    """One Conversation's messages, oldest first, with each verdict."""
+    rows = session.execute(
+        text(
+            """
+            select m.id, m.role, m.kind, m.content, q.verdict, m.created_at
+            from messages m
+            join conversations c
+              on c.id = m.conversation_id and c.tenant_id = m.tenant_id
+            left join query_log q
+              on q.id = m.query_log_id and q.tenant_id = m.tenant_id
+            where m.tenant_id = :tenant_id
+              and m.conversation_id = :conversation_id
+              and c.user_id = :user_id
+            order by m.created_at, m.id
+            """
+        ),
+        {
+            "tenant_id": tenant_id,
+            "conversation_id": conversation_id,
+            "user_id": user_id,
+        },
+    ).mappings().all()
+    return [MessageRecord(**dict(row)) for row in rows]
+
+
+def get_message(
+    session: Session, tenant_id: UUID, message_id: UUID, user_id: UUID
+) -> MessageRecord | None:
+    """One message the caller owns, or None."""
+    row = session.execute(
+        text(
+            """
+            select m.id, m.role, m.kind, m.content, q.verdict, m.created_at
+            from messages m
+            join conversations c
+              on c.id = m.conversation_id and c.tenant_id = m.tenant_id
+            left join query_log q
+              on q.id = m.query_log_id and q.tenant_id = m.tenant_id
+            where m.tenant_id = :tenant_id
+              and m.id = :message_id
+              and c.user_id = :user_id
+            """
+        ),
+        {"tenant_id": tenant_id, "message_id": message_id, "user_id": user_id},
+    ).mappings().one_or_none()
+    return MessageRecord(**dict(row)) if row is not None else None
+
+
+def set_verdict(
+    session: Session,
+    tenant_id: UUID,
+    message_id: UUID,
+    user_id: UUID,
+    verdict: str,
+) -> bool:
+    """confirmed/rejected for an unanswered Assumption. False means no change.
+
+    Not the caller's message, not an Assumption, already answered, or no Query
+    Log row all return False. The caller commits.
+    """
+    result = session.execute(
+        text(
+            """
+            update query_log q
+            set verdict = :verdict
+            from messages m
+            join conversations c
+              on c.id = m.conversation_id and c.tenant_id = m.tenant_id
+            where m.id = :message_id
+              and m.tenant_id = :tenant_id
+              and c.user_id = :user_id
+              and q.id = m.query_log_id
+              and q.tenant_id = :tenant_id
+              and m.kind = 'assumption'
+              and q.verdict = 'no_answer'
+            """
+        ),
+        {
+            "tenant_id": tenant_id,
+            "message_id": message_id,
+            "user_id": user_id,
+            "verdict": verdict,
+        },
+    )
+    return result.rowcount == 1
+#End of Task 07-06

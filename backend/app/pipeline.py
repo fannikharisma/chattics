@@ -38,6 +38,7 @@ from app.repo import (
     get_model_settings,
     get_tenant_settings,
     list_kpis,
+    record_conversation_activity,
 )
 
 _DATA_SOURCE_MESSAGE = "Connect a Data Source before asking a Question."
@@ -131,6 +132,7 @@ def answer_question(
     add_message(
         session, tenant.id, conversation.id, "user", "question", {"text": question}
     )
+    record_conversation_activity(session, tenant.id, conversation.id, question)
     session.commit()
 
     # Everything the Query Log will need, filled in as it becomes known.
@@ -240,6 +242,14 @@ def answer_question(
             content["kpi_name"] = kpi.name
         else:
             content["text"] = assumption_text
+
+        query_log_id = add_query_log(
+            session,
+            tenant.id,
+            user_id=user.id,
+            conversation_id=conversation.id,
+            **log,
+        )
         message_id = add_message(
             session,
             tenant.id,
@@ -247,13 +257,7 @@ def answer_question(
             "assistant",
             "kpi_note" if kpi is not None else "assumption",
             content,
-        )
-        add_query_log(
-            session,
-            tenant.id,
-            user_id=user.id,
-            conversation_id=conversation.id,
-            **log,
+            query_log_id=query_log_id,
         )
         session.commit()
         return Answer(

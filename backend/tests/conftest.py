@@ -8,6 +8,9 @@ only ever point at a disposable database.
 import uuid
 from collections.abc import Iterator
 
+import json
+from dataclasses import dataclass
+
 import pytest
 from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
@@ -19,9 +22,22 @@ from app.config import Settings, get_settings
 from app.connectors.fake import FakeConnector
 from app.db import build_engine, build_session_factory, get_session
 from app.main import app
-from app.repo import ensure_platform_admin, ensure_tenant, ensure_user
+from app.repo import (            
+    CONVERSATION_PLACEHOLDER_TITLE,
+    ConversationRecord,
+    TenantRecord,
+    UserRecord,
+    ensure_platform_admin,
+    ensure_tenant,
+    ensure_user,
+    get_conversation,
+    get_tenant,
+    get_user_for_identity,
+)
 
 from app.connectors import get_connector_factory
+
+
 
 _TABLES = (
     "tenants",
@@ -43,6 +59,94 @@ _TABLES = (
     "dashboards",
     "dashboard_items",
 )
+
+_PIPELINE_FIELDS = {
+    "engine": "Google BigQuery",
+    "method": "Local Google sign-in",
+    "project_id": "demo-project",
+    "dataset": "demo_dataset",
+}
+_PIPELINE_STRUCTURE = {
+    "tables": [
+        {"name": "dim_vendor", "columns": ["vendor_id", "vendor_name", "country"]},
+        {
+            "name": "fact_monthly_po",
+            "columns": ["vendor_id", "month", "po_units", "promised_date", "delivered_date"],
+        },
+        {"name": "fact_monthly_forecast", "columns": ["vendor_id", "month", "forecast_units"]},
+    ]
+}
+
+
+@dataclass(frozen=True)
+class PipelineSeed:
+    tenant: TenantRecord
+    user: UserRecord
+    conversation: ConversationRecord
+
+
+def seed_pipeline(
+    db: Session,
+    settings: Settings,
+    *,
+    name: str = "Pipeline Foods",
+    connected: bool = True,
+    model_status: str = "working",
+) -> PipelineSeed:
+    """A Tenant ready to ask: connected Data Source, working model, one Conversation."""
+    tenant_id = make_tenant(db, name)
+    user_id = make_user(db, tenant_id, "user")
+    db.execute(
+        text(
+            """
+            insert into data_sources
+                (tenant_id, engine, method, fields, status, last_structure)
+            values
+                (:tenant_id, 'Google BigQuery', 'Local Google sign-in',
+                 cast(:fields as jsonb), :status, cast(:structure as jsonb))
+            """
+        ),
+        {
+            "tenant_id": tenant_id,
+            "fields": json.dumps(_PIPELINE_FIELDS),
+            "status": "connected" if connected else "not_connected",
+            "structure": json.dumps(_PIPELINE_STRUCTURE),
+        },
+    )
+    db.execute(
+        text(
+            """
+            insert into model_settings
+                (tenant_id, provider, model_name, address, api_key_encrypted, status)
+            values (:tenant_id, 'gemini', 'gemini-2.0-flash', '', :key, :status)
+            """
+        ),
+        {
+            "tenant_id": tenant_id,
+            "key": Fernet(settings.encryption_key.encode()).encrypt(b"sk-test").decode(),
+            "status": model_status,
+        },
+    )
+    conversation_id = db.execute(
+        text(
+            """
+            insert into conversations (tenant_id, user_id, title)
+            values (:tenant_id, :user_id, :title)
+            returning id
+            """
+        ),
+        {
+            "tenant_id": tenant_id,
+            "user_id": user_id,
+            "title": CONVERSATION_PLACEHOLDER_TITLE,
+        },
+    ).scalar_one()
+    db.commit()
+    return PipelineSeed(
+        tenant=get_tenant(db, tenant_id),
+        user=get_user_for_identity(db, user_id),
+        conversation=get_conversation(db, tenant_id, conversation_id, user_id),
+    )
 
 
 @pytest.fixture(scope="session")

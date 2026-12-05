@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from app import repo
 from app.db import get_session
 from app.errors import AppError, register_error_handlers
-from app.routers import auth, context, data_source, model_settings, tenants
+from app.routers import auth, context, conversations, data_source, model_settings, tenants
 
 app = FastAPI(title="Chattics API")
 
@@ -17,6 +17,7 @@ app.include_router(auth.router)
 app.include_router(model_settings.router)
 app.include_router(data_source.router)
 app.include_router(context.router)
+app.include_router(conversations.router)
 app.include_router(tenants.router)
 
 app.add_middleware(
