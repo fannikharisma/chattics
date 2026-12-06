@@ -149,6 +149,25 @@ def seed_pipeline(
         conversation=get_conversation(db, tenant_id, conversation_id, user_id),
     )
 
+def seed_connected_source(
+    db: Session, name: str = "Northwind Foods"
+) -> uuid.UUID:
+    """A Tenant with a connected Data Source storing the fake connector's structure."""
+    tenant_id = make_tenant(db, name)
+    db.execute(
+        text(
+            """
+            insert into data_sources
+                (tenant_id, engine, method, fields, status, last_structure)
+            values
+                (:tenant_id, 'Google BigQuery', 'Local Google sign-in',
+                 '{}'::jsonb, 'connected', cast(:structure as jsonb))
+            """
+        ),
+        {"tenant_id": tenant_id, "structure": json.dumps(_PIPELINE_STRUCTURE)},
+    )
+    db.commit()
+    return tenant_id
 
 @pytest.fixture(scope="session")
 def settings() -> Settings:

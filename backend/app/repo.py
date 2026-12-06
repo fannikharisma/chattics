@@ -944,3 +944,172 @@ def set_verdict(
     )
     return result.rowcount == 1
 #End of Task 07-06
+
+#Start of Task 08-01
+@dataclass(frozen=True, slots=True)
+class SemanticJoin:
+    """One saved join from a table to another, on matched columns."""
+
+    to_table_id: UUID | None
+    to_table: str
+    from_columns: tuple[str, ...]
+    to_columns: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class SemanticTableRecord:
+    """One Semantic Layer table with counts and a computed status."""
+
+    id: UUID
+    name: str
+    meaning: str | None
+    grain: str | None
+    joins: tuple[SemanticJoin, ...]
+    column_count: int
+    columns_described: int
+    status: str
+
+
+def _structure_rows(
+    structure: dict[str, Any],
+) -> tuple[list[str], list[tuple[str, str]]]:
+    """Flatten the stored structure into table names and (table, column) pairs."""
+    tables = structure.get("tables", [])
+    if not isinstance(tables, list):
+        return [], []
+    table_names: list[str] = []
+    column_pairs: list[tuple[str, str]] = []
+    for table in tables:
+        if not isinstance(table, dict):
+            continue
+        raw_name = table.get("name")
+        if not isinstance(raw_name, str) or not raw_name.strip():
+            continue
+        table_name = raw_name.strip()
+        table_names.append(table_name)
+        columns = table.get("columns", [])
+        if not isinstance(columns, list):
+            continue
+        for column in columns:
+            if isinstance(column, str) and column.strip():
+                column_pairs.append((table_name, column.strip()))
+    return table_names, column_pairs
+
+
+def sync_semantic_tables(
+    session: Session, tenant_id: UUID, structure: dict[str, Any]
+) -> None:
+    """Add rows for structure items that have none yet. Never deletes.
+
+    Two set-based statements keep this fast: the database receives every
+    missing table and column at once, not one round trip per item. The caller
+    commits.
+    """
+    table_names, column_pairs = _structure_rows(structure)
+    if table_names:
+        session.execute(
+            text(
+                """
+                insert into sl_tables (tenant_id, table_name)
+                select :tenant_id, name
+                from unnest(cast(:names as text[])) as name
+                on conflict (tenant_id, table_name) do nothing
+                """
+            ),
+            {"tenant_id": tenant_id, "names": table_names},
+        )
+    if column_pairs:
+        session.execute(
+            text(
+                """
+                insert into sl_columns
+                    (tenant_id, sl_table_id, column_name, meaning)
+                select :tenant_id, t.id, c.column_name, ''
+                from unnest(
+                    cast(:tables as text[]), cast(:columns as text[])
+                ) as c(table_name, column_name)
+                join sl_tables t
+                  on t.tenant_id = :tenant_id
+                 and t.table_name = c.table_name
+                on conflict (sl_table_id, column_name) do nothing
+                """
+            ),
+            {
+                "tenant_id": tenant_id,
+                "tables": [table_name for table_name, _ in column_pairs],
+                "columns": [column_name for _, column_name in column_pairs],
+            },
+        )
+
+
+def list_semantic_tables(
+    session: Session, tenant_id: UUID
+) -> list[SemanticTableRecord]:
+    """Every table for the Tenant, with counts, joins and computed status."""
+    rows = session.execute(
+        text(
+            """
+            select t.id, t.table_name as name, t.meaning, t.grain,
+                   count(c.id) as column_count,
+                   count(c.id) filter (
+                       where coalesce(btrim(c.meaning), '') <> ''
+                   ) as columns_described
+            from sl_tables t
+            left join sl_columns c
+              on c.sl_table_id = t.id and c.tenant_id = t.tenant_id
+            where t.tenant_id = :tenant_id
+            group by t.id
+            order by lower(t.table_name), t.id
+            """
+        ),
+        {"tenant_id": tenant_id},
+    ).mappings().all()
+
+    joins: dict[str, list[SemanticJoin]] = {}
+    for join in session.execute(
+        text(
+            """
+            select r.from_table, r.to_table, r.from_columns, r.to_columns,
+                   target.id as to_table_id
+            from sl_relationships r
+            left join sl_tables target
+              on target.tenant_id = r.tenant_id
+             and target.table_name = r.to_table
+            where r.tenant_id = :tenant_id
+            order by r.created_at, r.id
+            """
+        ),
+        {"tenant_id": tenant_id},
+    ).mappings():
+        joins.setdefault(join["from_table"], []).append(
+            SemanticJoin(
+                to_table_id=join["to_table_id"],
+                to_table=join["to_table"],
+                from_columns=tuple(join["from_columns"]),
+                to_columns=tuple(join["to_columns"]),
+            )
+        )
+
+    records: list[SemanticTableRecord] = []
+    for row in rows:
+        meaning = row["meaning"] or ""
+        grain = row["grain"] or ""
+        described = (
+            bool(meaning.strip())
+            and bool(grain.strip())
+            and row["column_count"] == row["columns_described"]
+        )
+        records.append(
+            SemanticTableRecord(
+                id=row["id"],
+                name=row["name"],
+                meaning=row["meaning"],
+                grain=row["grain"],
+                joins=tuple(joins.get(row["name"], ())),
+                column_count=row["column_count"],
+                columns_described=row["columns_described"],
+                status="described" if described else "needs_work",
+            )
+        )
+    return records
+#End of Task 08-01
