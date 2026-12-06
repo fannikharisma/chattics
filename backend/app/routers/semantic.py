@@ -4,17 +4,24 @@ from typing import Literal, cast
 from uuid import UUID
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.auth import get_tenant_context, require_tenant_admin
 from app.db import get_session
+from app.errors import AppError
 from app.repo import (
+    SemanticJoinWrite,
+    SemanticTableDetail,
     SemanticTableRecord,
     TenantRecord,
     UserRecord,
+    count_kpis,
     get_data_source,
+    get_semantic_table_detail,
+    get_semantic_table_names,
     list_semantic_tables,
+    replace_semantic_table,
     sync_semantic_tables,
 )
 
@@ -30,6 +37,12 @@ class SemanticJoinResponse(BaseModel):
     to_columns: list[str]
 
 
+class SemanticColumnResponse(BaseModel):
+    id: UUID
+    name: str
+    meaning: str
+
+
 class SemanticTableResponse(BaseModel):
     id: UUID
     name: str
@@ -41,14 +54,55 @@ class SemanticTableResponse(BaseModel):
     status: SemanticStatus
 
 
+class SemanticTableDetailResponse(SemanticTableResponse):
+    columns: list[SemanticColumnResponse]
+
+
 class SemanticProgressResponse(BaseModel):
     described: int
     total: int
 
 
+class SemanticTabsResponse(BaseModel):
+    tables: int
+    kpis: int
+
+
 class SemanticTablesResponse(BaseModel):
     tables: list[SemanticTableResponse]
     progress: SemanticProgressResponse
+    tabs: SemanticTabsResponse
+
+
+class SemanticJoinUpdate(BaseModel):
+    to_table_id: UUID | None = None
+    from_columns: list[str] = Field(default_factory=list)
+    to_columns: list[str] = Field(default_factory=list)
+
+
+class SemanticColumnUpdate(BaseModel):
+    column_id: UUID
+    meaning: str | None = None
+
+
+class SemanticTableUpdate(BaseModel):
+    meaning: str
+    grain: str
+    joins: list[SemanticJoinUpdate] = Field(default_factory=list)
+    columns: list[SemanticColumnUpdate]
+
+
+def _invalid(field: str, message: str) -> AppError:
+    return AppError(
+        "validation_error",
+        "Some fields need your attention.",
+        422,
+        {field: message},
+    )
+
+
+def _not_found() -> AppError:
+    return AppError("not_found", "This table could not be found.", 404)
 
 
 def _table_response(record: SemanticTableRecord) -> SemanticTableResponse:
@@ -69,6 +123,20 @@ def _table_response(record: SemanticTableRecord) -> SemanticTableResponse:
         column_count=record.column_count,
         columns_described=record.columns_described,
         status=cast(SemanticStatus, record.status),
+    )
+
+
+def _detail_response(record: SemanticTableDetail) -> SemanticTableDetailResponse:
+    return SemanticTableDetailResponse(
+        **_table_response(record).model_dump(),
+        columns=[
+            SemanticColumnResponse(
+                id=column.id,
+                name=column.name,
+                meaning=column.meaning or "",
+            )
+            for column in record.columns
+        ],
     )
 
 
@@ -95,4 +163,118 @@ def read_semantic_tables(
             described=sum(record.status == "described" for record in records),
             total=len(records),
         ),
+        tabs=SemanticTabsResponse(
+            tables=len(records),
+            kpis=count_kpis(session, tenant.id),
+        ),
     )
+
+
+@router.get("/tables/{table_id}", response_model=SemanticTableDetailResponse)
+def read_semantic_table(
+    table_id: UUID,
+    _identity: UserRecord = Depends(require_tenant_admin),
+    tenant: TenantRecord = Depends(get_tenant_context),
+    session: Session = Depends(get_session),
+) -> SemanticTableDetailResponse:
+    record = get_semantic_table_detail(session, tenant.id, table_id)
+    if record is None:
+        raise _not_found()
+    return _detail_response(record)
+
+
+@router.put("/tables/{table_id}", response_model=SemanticTableDetailResponse)
+def save_semantic_table(
+    table_id: UUID,
+    payload: SemanticTableUpdate,
+    _identity: UserRecord = Depends(require_tenant_admin),
+    tenant: TenantRecord = Depends(get_tenant_context),
+    session: Session = Depends(get_session),
+) -> SemanticTableDetailResponse:
+    table = get_semantic_table_detail(session, tenant.id, table_id)
+    if table is None:
+        raise _not_found()
+
+    meaning = payload.meaning.strip()
+    grain = payload.grain.strip()
+    if not meaning:
+        raise _invalid("meaning", "Add what this table is about.")
+    if not grain:
+        raise _invalid("grain", "Add the Grain for this table.")
+
+    table_column_ids = {column.id for column in table.columns}
+    submitted_ids = [item.column_id for item in payload.columns]
+    if len(submitted_ids) != len(set(submitted_ids)):
+        raise _invalid("columns", "Each column may appear only once.")
+    if set(submitted_ids) != table_column_ids:
+        raise _invalid("columns", "Submit every column of this table.")
+
+    target_ids = list(
+        {
+            join.to_table_id
+            for join in payload.joins
+            if join.to_table_id is not None
+        }
+    )
+    targets = get_semantic_table_names(session, tenant.id, target_ids)
+
+    join_writes: list[SemanticJoinWrite] = []
+    for join in payload.joins:
+        if join.to_table_id is None:
+            raise _invalid("joins", "Choose a table for every join.")
+        target_name = targets.get(join.to_table_id)
+        if target_name is None:
+            raise _invalid(
+                "joins",
+                "A join points to a table that is not in this Tenant.",
+            )
+        from_columns = [column.strip() for column in join.from_columns]
+        to_columns = [column.strip() for column in join.to_columns]
+        if (
+            not from_columns
+            or not to_columns
+            or not all(from_columns)
+            or not all(to_columns)
+        ):
+            raise _invalid(
+                "joins",
+                "Add at least one column on each side of the join.",
+            )
+        if len(from_columns) != len(to_columns):
+            raise _invalid(
+                "joins",
+                "Use the same number of columns on both sides of the join.",
+            )
+        join_writes.append(
+            SemanticJoinWrite(
+                from_columns=tuple(from_columns),
+                to_table=target_name,
+                to_columns=tuple(to_columns),
+            )
+        )
+
+    column_meanings = [
+        (item.column_id, (item.meaning or "").strip())
+        for item in payload.columns
+    ]
+
+    try:
+        replace_semantic_table(
+            session,
+            tenant.id,
+            table_id,
+            table_name=table.name,
+            meaning=meaning,
+            grain=grain,
+            columns=column_meanings,
+            joins=join_writes,
+        )
+        session.commit()
+    except Exception:
+        session.rollback()
+        raise
+
+    saved = get_semantic_table_detail(session, tenant.id, table_id)
+    if saved is None:
+        raise _not_found()
+    return _detail_response(saved)

@@ -1065,30 +1065,7 @@ def list_semantic_tables(
         {"tenant_id": tenant_id},
     ).mappings().all()
 
-    joins: dict[str, list[SemanticJoin]] = {}
-    for join in session.execute(
-        text(
-            """
-            select r.from_table, r.to_table, r.from_columns, r.to_columns,
-                   target.id as to_table_id
-            from sl_relationships r
-            left join sl_tables target
-              on target.tenant_id = r.tenant_id
-             and target.table_name = r.to_table
-            where r.tenant_id = :tenant_id
-            order by r.created_at, r.id
-            """
-        ),
-        {"tenant_id": tenant_id},
-    ).mappings():
-        joins.setdefault(join["from_table"], []).append(
-            SemanticJoin(
-                to_table_id=join["to_table_id"],
-                to_table=join["to_table"],
-                from_columns=tuple(join["from_columns"]),
-                to_columns=tuple(join["to_columns"]),
-            )
-        )
+    joins = _semantic_joins_by_table(session, tenant_id)
 
     records: list[SemanticTableRecord] = []
     for row in rows:
@@ -1113,3 +1090,241 @@ def list_semantic_tables(
         )
     return records
 #End of Task 08-01
+
+#Start of Task 08-02
+def _meaning_is_set(value: str | None) -> bool:
+    """A meaning counts only when it has non-whitespace text."""
+    return bool((value or "").strip())
+
+
+@dataclass(frozen=True, slots=True)
+class SemanticColumnRecord:
+    id: UUID
+    name: str
+    meaning: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class SemanticTableDetail(SemanticTableRecord):
+    columns: tuple[SemanticColumnRecord, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class SemanticJoinWrite:
+    from_columns: tuple[str, ...]
+    to_table: str
+    to_columns: tuple[str, ...]
+
+
+def _semantic_joins_by_table(
+    session: Session, tenant_id: UUID, from_table: str | None = None
+) -> dict[str, list[SemanticJoin]]:
+    """Outgoing joins, grouped by source table. One query for one or all tables."""
+    sql = """
+        select r.from_table, r.to_table, r.from_columns, r.to_columns,
+               target.id as to_table_id
+        from sl_relationships r
+        left join sl_tables target
+          on target.tenant_id = r.tenant_id
+         and target.table_name = r.to_table
+        where r.tenant_id = :tenant_id
+    """
+    params: dict[str, Any] = {"tenant_id": tenant_id}
+    if from_table is not None:
+        sql += " and r.from_table = :from_table"
+        params["from_table"] = from_table
+    sql += " order by r.created_at, r.id"
+
+    joins: dict[str, list[SemanticJoin]] = {}
+    for join in session.execute(text(sql), params).mappings():
+        joins.setdefault(join["from_table"], []).append(
+            SemanticJoin(
+                to_table_id=join["to_table_id"],
+                to_table=join["to_table"],
+                from_columns=tuple(join["from_columns"]),
+                to_columns=tuple(join["to_columns"]),
+            )
+        )
+    return joins
+
+
+def get_semantic_table_detail(
+    session: Session, tenant_id: UUID, table_id: UUID
+) -> SemanticTableDetail | None:
+    """One table with every column and its outgoing joins, or None."""
+    row = session.execute(
+        text(
+            """
+            select id, table_name as name, meaning, grain
+            from sl_tables
+            where tenant_id = :tenant_id and id = :table_id
+            """
+        ),
+        {"tenant_id": tenant_id, "table_id": table_id},
+    ).mappings().one_or_none()
+    if row is None:
+        return None
+
+    columns = tuple(
+        SemanticColumnRecord(
+            id=column["id"],
+            name=column["name"],
+            meaning=column["meaning"],
+        )
+        for column in session.execute(
+            text(
+                """
+                select id, column_name as name, meaning
+                from sl_columns
+                where tenant_id = :tenant_id and sl_table_id = :table_id
+                order by column_name
+                """
+            ),
+            {"tenant_id": tenant_id, "table_id": table_id},
+        ).mappings()
+    )
+    joins = _semantic_joins_by_table(session, tenant_id, row["name"])
+    columns_described = sum(
+        1 for column in columns if _meaning_is_set(column.meaning)
+    )
+    described = (
+        _meaning_is_set(row["meaning"])
+        and _meaning_is_set(row["grain"])
+        and columns_described == len(columns)
+    )
+    return SemanticTableDetail(
+        id=row["id"],
+        name=row["name"],
+        meaning=row["meaning"],
+        grain=row["grain"],
+        joins=tuple(joins.get(row["name"], ())),
+        column_count=len(columns),
+        columns_described=columns_described,
+        status="described" if described else "needs_work",
+        columns=columns,
+    )
+
+
+def get_semantic_table_names(
+    session: Session, tenant_id: UUID, table_ids: list[UUID]
+) -> dict[UUID, str]:
+    """Map table ids to names, but only inside this Tenant."""
+    if not table_ids:
+        return {}
+    rows = session.execute(
+        text(
+            """
+            select id, table_name
+            from sl_tables
+            where tenant_id = :tenant_id
+              and id = any(cast(:table_ids as uuid[]))
+            """
+        ),
+        {"tenant_id": tenant_id, "table_ids": table_ids},
+    ).mappings().all()
+    return {row["id"]: row["table_name"] for row in rows}
+
+
+def count_kpis(session: Session, tenant_id: UUID) -> int:
+    return session.execute(
+        text("select count(*) from kpis where tenant_id = :tenant_id"),
+        {"tenant_id": tenant_id},
+    ).scalar_one()
+
+
+def replace_semantic_table(
+    session: Session,
+    tenant_id: UUID,
+    table_id: UUID,
+    *,
+    table_name: str,
+    meaning: str,
+    grain: str,
+    columns: list[tuple[UUID, str]],
+    joins: list[SemanticJoinWrite],
+) -> None:
+    """Replace one table's definition, column meanings and outgoing joins.
+
+    Four set-based statements, all Tenant filtered. The caller commits.
+    """
+    status = (
+        "described"
+        if _meaning_is_set(meaning)
+        and _meaning_is_set(grain)
+        and all(_meaning_is_set(value) for _, value in columns)
+        else "needs_work"
+    )
+    session.execute(
+        text(
+            """
+            update sl_tables
+            set meaning = :meaning, grain = :grain, status = :status
+            where tenant_id = :tenant_id and id = :table_id
+            """
+        ),
+        {
+            "tenant_id": tenant_id,
+            "table_id": table_id,
+            "meaning": meaning,
+            "grain": grain,
+            "status": status,
+        },
+    )
+    if columns:
+        session.execute(
+            text(
+                """
+                update sl_columns as c
+                set meaning = v.meaning
+                from unnest(
+                    cast(:column_ids as uuid[]), cast(:meanings as text[])
+                ) as v(id, meaning)
+                where c.tenant_id = :tenant_id
+                  and c.sl_table_id = :table_id
+                  and c.id = v.id
+                """
+            ),
+            {
+                "tenant_id": tenant_id,
+                "table_id": table_id,
+                "column_ids": [column_id for column_id, _ in columns],
+                "meanings": [value for _, value in columns],
+            },
+        )
+    session.execute(
+        text(
+            """
+            delete from sl_relationships
+            where tenant_id = :tenant_id and from_table = :from_table
+            """
+        ),
+        {"tenant_id": tenant_id, "from_table": table_name},
+    )
+    if joins:
+        session.execute(
+            text(
+                """
+                insert into sl_relationships
+                    (tenant_id, from_table, from_columns, to_table, to_columns)
+                select :tenant_id, :from_table,
+                       j.from_columns, j.to_table, j.to_columns
+                from jsonb_to_recordset(cast(:joins as jsonb))
+                     as j(from_columns text[], to_table text, to_columns text[])
+                """
+            ),
+            {
+                "tenant_id": tenant_id,
+                "from_table": table_name,
+                "joins": json.dumps(
+                    [
+                        {
+                            "from_columns": list(join.from_columns),
+                            "to_table": join.to_table,
+                            "to_columns": list(join.to_columns),
+                        }
+                        for join in joins
+                    ]
+                ),
+            },
+        )
+#End of Task 08-02
