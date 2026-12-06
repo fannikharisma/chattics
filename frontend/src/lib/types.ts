@@ -21,3 +21,27 @@ export type DataSource = components["schemas"]["DataSourceResponse"];
 
 export type ModelSettings = components["schemas"]["ModelSettingsResponse"];
 export type ModelTest = components["schemas"]["ModelTestResponse"];
+
+export type ConversationSummary =
+  components["schemas"]["ConversationSummaryResponse"];
+export type ChatMessage = components["schemas"]["MessageResponse"];
+export type AskAnswer = components["schemas"]["AnswerResponse"];
+
+/** UI-only view model. The server never sends rows for stored answers. */
+export type ThreadMessage = {
+  key: string;
+  messageId: string | null;
+  role: "user" | "assistant";
+  kind: ChatMessage["kind"];
+  text: string | null;
+  kpiName: string | null;
+  verdict: ChatMessage["verdict"];
+};
+
+export type LiveTable = {
+  messageId: string;
+  question: string;
+  columns: string[];
+  rows: unknown[][];
+  rowCount: number;
+};

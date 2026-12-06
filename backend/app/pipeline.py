@@ -101,6 +101,14 @@ def _named_kpi(kpis, name: str | None):
     wanted = name.strip().casefold()
     return next((kpi for kpi in kpis if kpi.name.casefold() == wanted), None)
 
+def _connection_fields(data_source: DataSourceRecord) -> dict[str, str]:
+    """The factory expects the shape the form sent, but the row keeps engine
+    and method in their own columns. Put them back before building it."""
+    return {
+        **data_source.fields,
+        "engine": data_source.engine,
+        "method": data_source.method,
+    }
 
 def answer_question(
     session: Session,
@@ -115,7 +123,7 @@ def answer_question(
 ) -> Answer:
     """Run one Question end to end. Commits its own rows."""
     data_source, target = _ready(session, tenant)
-    connector = connector_factory(data_source.fields)
+    connector = connector_factory(_connection_fields(data_source))
     settings = get_tenant_settings(session, tenant.id)
     maximum = settings.maximum_period_days
     kpis = list_kpis(session, tenant.id)

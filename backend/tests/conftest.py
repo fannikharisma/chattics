@@ -35,7 +35,8 @@ from app.repo import (
     get_user_for_identity,
 )
 
-from app.connectors import get_connector_factory
+from app.connectors import SUPPORTED_ENGINE, get_connector_factory
+from app.errors import AppError
 
 
 
@@ -204,9 +205,14 @@ def client(
     app.dependency_overrides[get_settings] = lambda: settings
     app.dependency_overrides[get_session] = lambda: db
     app.dependency_overrides[get_ai] = lambda: fake_ai
-    app.dependency_overrides[get_connector_factory] = (
-        lambda: lambda fields: fake_connector
-    )
+    def fake_factory(fields: dict[str, str]) -> FakeConnector:
+        # Same boundary as the real build_connector. Without this the fake
+        # ignores its argument and a broken pipeline still looks green.
+        if fields.get("engine", "").strip() != SUPPORTED_ENGINE:
+            raise AppError("unknown_engine", "This engine is not available yet.", 400)
+        return fake_connector
+
+    app.dependency_overrides[get_connector_factory] = lambda: fake_factory
 
     # Crypto reads get_settings() directly, not through FastAPI, so the
     # dependency override above does not reach it. Bind it to the test key.

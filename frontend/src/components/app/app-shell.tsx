@@ -14,7 +14,11 @@ import {
 } from "@/lib/context-events";
 import { menuHref, roleLabel } from "@/lib/menus";
 import { cn } from "@/lib/utils";
-import type { ContextIdentity, ContextTenant } from "@/lib/types";
+import type {
+  ContextIdentity,
+  ContextTenant,
+  ConversationSummary,
+} from "@/lib/types";
 
 const SIDEBAR_KEY = "chattics.sidebar";
 
@@ -32,6 +36,7 @@ type AppShellProps = {
   tenant: ContextTenant | null;
   menus: string[];
   tenantDisabled: boolean;
+  conversations: ConversationSummary[];
   children: ReactNode;
 };
 
@@ -39,7 +44,8 @@ export function AppShell({
   identity,
   tenant,
   menus,
-  tenantDisabled,
+  tenantDisabled,  
+  conversations,
   children,
 }: AppShellProps) {
   const pathname = usePathname();
@@ -218,6 +224,35 @@ export function AppShell({
               );
             })}
           </ul>
+          {conversations.length > 0 && (
+            <>
+              <p className="px-2 pb-2 pt-6 text-xs font-medium text-muted-foreground">
+                Conversations
+              </p>
+              <ul className="space-y-1">
+                {conversations.map((conversation) => {
+                  const href = `/conversations/${conversation.id}`;
+                  const active = pathname === href;
+                  return (
+                    <li key={conversation.id}>
+                      <Link
+                        href={href}
+                        aria-current={active ? "page" : undefined}
+                        className={cn(
+                          "flex min-h-11 items-center rounded-control px-3 text-sm transition-colors duration-150",
+                          active
+                            ? "bg-accent font-medium text-accent-foreground"
+                            : "text-foreground hover:bg-muted",
+                        )}
+                      >
+                        <span className="truncate">{conversation.title}</span>
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            </>
+          )}
         </nav>
 
         <div className="border-t border-border p-3">

@@ -183,6 +183,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/conversations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Conversations */
+        get: operations["read_conversations_api_conversations_get"];
+        put?: never;
+        /** Create New Conversation */
+        post: operations["create_new_conversation_api_conversations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/conversations/{conversation_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Conversation */
+        get: operations["read_conversation_api_conversations__conversation_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/conversations/{conversation_id}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ask Question */
+        post: operations["ask_question_api_conversations__conversation_id__messages_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/messages/{message_id}/assumption-verdict": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record Assumption Verdict */
+        post: operations["record_assumption_verdict_api_messages__message_id__assumption_verdict_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tenants/public": {
         parameters: {
             query?: never;
@@ -274,6 +343,69 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AnswerResponse */
+        AnswerResponse: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "answer" | "kpi" | "clarification";
+            /**
+             * Message Id
+             * Format: uuid
+             */
+            message_id: string;
+            /** Assumption */
+            assumption?: string | null;
+            /** Kpi Name */
+            kpi_name?: string | null;
+            /** Clarification */
+            clarification?: string | null;
+            chart_suggestion?: components["schemas"]["ChartSuggestion"] | null;
+            /** Columns */
+            columns?: string[];
+            /** Rows */
+            rows?: unknown[][];
+            /**
+             * Row Count
+             * @default 0
+             */
+            row_count: number;
+            /**
+             * Trimmed
+             * @default false
+             */
+            trimmed: boolean;
+        };
+        /** AskRequest */
+        AskRequest: {
+            /**
+             * Question
+             * @default
+             */
+            question: string;
+        };
+        /**
+         * ChartSuggestion
+         * @description The AI's suggested Chart Configuration. Ticket 15 does the final check.
+         */
+        ChartSuggestion: {
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "bar" | "line" | "pie" | "single_number";
+            /** X */
+            x?: string | null;
+            /** Y */
+            y?: string | null;
+            /** Slices */
+            slices?: string | null;
+            /** Slice Size */
+            slice_size?: string | null;
+            /** Number Mode */
+            number_mode?: ("first" | "total") | null;
+        };
         /** ChecklistItemResponse */
         ChecklistItemResponse: {
             /** Key */
@@ -369,6 +501,29 @@ export interface components {
             /** Name */
             name: string;
         };
+        /** ConversationCreatedResponse */
+        ConversationCreatedResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+        };
+        /** ConversationSummaryResponse */
+        ConversationSummaryResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Title */
+            title: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
         /** DataSourceResponse */
         DataSourceResponse: {
             /** Engine */
@@ -399,6 +554,40 @@ export interface components {
             user: components["schemas"]["UserResponse"];
             /** Menus */
             menus: string[];
+        };
+        /** MessageResponse */
+        MessageResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "user" | "assistant";
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "question" | "clarification" | "assumption" | "kpi_note" | "result";
+            /** Text */
+            text?: string | null;
+            /** Kpi Name */
+            kpi_name?: string | null;
+            /** Columns */
+            columns?: string[];
+            /** Row Count */
+            row_count?: number | null;
+            chart_suggestion?: components["schemas"]["ChartSuggestion"] | null;
+            /** Verdict */
+            verdict?: ("no_answer" | "confirmed" | "rejected" | "kpi_matched") | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
         };
         /** ModelChecklistItemResponse */
         ModelChecklistItemResponse: {
@@ -576,6 +765,22 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /** VerdictRequest */
+        VerdictRequest: {
+            /**
+             * Verdict
+             * @enum {string}
+             */
+            verdict: "yes" | "no";
+        };
+        /** VerdictResponse */
+        VerdictResponse: {
+            /**
+             * Verdict
+             * @enum {string}
+             */
+            verdict: "confirmed" | "rejected";
         };
     };
     responses: never;
@@ -922,6 +1127,147 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ContextResponse"];
+                };
+            };
+        };
+    };
+    read_conversations_api_conversations_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationSummaryResponse"][];
+                };
+            };
+        };
+    };
+    create_new_conversation_api_conversations_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationCreatedResponse"];
+                };
+            };
+        };
+    };
+    read_conversation_api_conversations__conversation_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ask_question_api_conversations__conversation_id__messages_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AskRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnswerResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    record_assumption_verdict_api_messages__message_id__assumption_verdict_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                message_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VerdictRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VerdictResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
