@@ -45,3 +45,11 @@ export type LiveTable = {
   rows: unknown[][];
   rowCount: number;
 };
+
+export type SemanticJoin = components["schemas"]["SemanticJoinResponse"];
+export type SemanticColumn = components["schemas"]["SemanticColumnResponse"];
+export type SemanticTable = components["schemas"]["SemanticTableResponse"];
+export type SemanticTableDetail =
+  components["schemas"]["SemanticTableDetailResponse"];
+export type SemanticTables = components["schemas"]["SemanticTablesResponse"];
+export type SemanticTableUpdate = components["schemas"]["SemanticTableUpdate"];

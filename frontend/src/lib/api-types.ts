@@ -58,6 +58,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/semantic/tables": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Semantic Tables
+         * @description List the Tenant's tables, importing structure items seen for the first time.
+         */
+        get: operations["read_semantic_tables_api_semantic_tables_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/semantic/tables/{table_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Semantic Table */
+        get: operations["read_semantic_table_api_semantic_tables__table_id__get"];
+        /** Save Semantic Table */
+        put: operations["save_semantic_table_api_semantic_tables__table_id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/model-settings": {
         parameters: {
             query?: never;
@@ -661,6 +699,132 @@ export interface components {
              */
             tenant_id: string;
         };
+        /** SemanticColumnResponse */
+        SemanticColumnResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Meaning */
+            meaning: string;
+        };
+        /** SemanticColumnUpdate */
+        SemanticColumnUpdate: {
+            /**
+             * Column Id
+             * Format: uuid
+             */
+            column_id: string;
+            /** Meaning */
+            meaning?: string | null;
+        };
+        /** SemanticJoinResponse */
+        SemanticJoinResponse: {
+            /** To Table Id */
+            to_table_id: string | null;
+            /** To Table */
+            to_table: string;
+            /** From Columns */
+            from_columns: string[];
+            /** To Columns */
+            to_columns: string[];
+        };
+        /** SemanticJoinUpdate */
+        SemanticJoinUpdate: {
+            /** To Table Id */
+            to_table_id?: string | null;
+            /** From Columns */
+            from_columns?: string[];
+            /** To Columns */
+            to_columns?: string[];
+        };
+        /** SemanticProgressResponse */
+        SemanticProgressResponse: {
+            /** Described */
+            described: number;
+            /** Total */
+            total: number;
+        };
+        /** SemanticTableDetailResponse */
+        SemanticTableDetailResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Meaning */
+            meaning: string;
+            /** Grain */
+            grain: string;
+            /** Joins */
+            joins: components["schemas"]["SemanticJoinResponse"][];
+            /** Column Count */
+            column_count: number;
+            /** Columns Described */
+            columns_described: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "needs_work" | "described";
+            /** Columns */
+            columns: components["schemas"]["SemanticColumnResponse"][];
+        };
+        /** SemanticTableResponse */
+        SemanticTableResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Meaning */
+            meaning: string;
+            /** Grain */
+            grain: string;
+            /** Joins */
+            joins: components["schemas"]["SemanticJoinResponse"][];
+            /** Column Count */
+            column_count: number;
+            /** Columns Described */
+            columns_described: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "needs_work" | "described";
+        };
+        /** SemanticTableUpdate */
+        SemanticTableUpdate: {
+            /** Meaning */
+            meaning: string;
+            /** Grain */
+            grain: string;
+            /** Joins */
+            joins?: components["schemas"]["SemanticJoinUpdate"][];
+            /** Columns */
+            columns: components["schemas"]["SemanticColumnUpdate"][];
+        };
+        /** SemanticTablesResponse */
+        SemanticTablesResponse: {
+            /** Tables */
+            tables: components["schemas"]["SemanticTableResponse"][];
+            progress: components["schemas"]["SemanticProgressResponse"];
+            tabs: components["schemas"]["SemanticTabsResponse"];
+        };
+        /** SemanticTabsResponse */
+        SemanticTabsResponse: {
+            /** Tables */
+            tables: number;
+            /** Kpis */
+            kpis: number;
+        };
         /** SignInRequest */
         SignInRequest: {
             /** Tenant */
@@ -858,6 +1022,92 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MeResponse"];
+                };
+            };
+        };
+    };
+    read_semantic_tables_api_semantic_tables_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SemanticTablesResponse"];
+                };
+            };
+        };
+    };
+    read_semantic_table_api_semantic_tables__table_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                table_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SemanticTableDetailResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_semantic_table_api_semantic_tables__table_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                table_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SemanticTableUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SemanticTableDetailResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
