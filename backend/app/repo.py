@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 from uuid import UUID
+from app.kpis import KpiDefinition, KpiSource
 
 from sqlalchemy import text
 from sqlalchemy.orm import Session
@@ -1328,3 +1329,238 @@ def replace_semantic_table(
             },
         )
 #End of Task 08-02
+
+#Start of Task 09-02
+def kpi_name_taken(
+    session: Session,
+    tenant_id: UUID,
+    name: str,
+    *,
+    exclude_id: UUID | None = None,
+) -> bool:
+    """True when another KPI in the Tenant already has this name (any case)."""
+    sql = """
+        select exists (
+            select 1 from kpis
+            where tenant_id = :tenant_id
+              and lower(name) = lower(:name)
+    """
+    params: dict[str, Any] = {"tenant_id": tenant_id, "name": name}
+    if exclude_id is not None:
+        sql += " and id <> :exclude_id"
+        params["exclude_id"] = exclude_id
+    sql += ")"
+    return session.execute(text(sql), params).scalar_one()
+
+
+def get_kpi_sources(
+    session: Session,
+    tenant_id: UUID,
+    column_ids: list[UUID],
+    kpi_ids: list[UUID],
+) -> dict[tuple[str, UUID], KpiSource]:
+    """Only sources that exist in this Tenant. Missing ids are simply absent."""
+    sources: dict[tuple[str, UUID], KpiSource] = {}
+    if column_ids:
+        for row in session.execute(
+            text(
+                """
+                select id, column_name as name
+                from sl_columns
+                where tenant_id = :tenant_id
+                  and id = any(cast(:ids as uuid[]))
+                """
+            ),
+            {"tenant_id": tenant_id, "ids": column_ids},
+        ).mappings():
+            sources[("column", row["id"])] = KpiSource(
+                kind="column", id=row["id"], name=row["name"]
+            )
+    if kpi_ids:
+        for row in session.execute(
+            text(
+                """
+                select id, name, grain
+                from kpis
+                where tenant_id = :tenant_id
+                  and id = any(cast(:ids as uuid[]))
+                """
+            ),
+            {"tenant_id": tenant_id, "ids": kpi_ids},
+        ).mappings():
+            sources[("kpi", row["id"])] = KpiSource(
+                kind="kpi", id=row["id"], name=row["name"], grain=row["grain"]
+            )
+    return sources
+
+
+def kpi_reaches(
+    session: Session,
+    tenant_id: UUID,
+    *,
+    kpi_id: UUID,
+    start_ids: list[UUID],
+) -> bool:
+    """True when following KPI inputs from ``start_ids`` reaches ``kpi_id``.
+
+    One recursive query; the graph never enters Python memory. ``union``
+    (not ``union all``) both deduplicates and stops on any existing cycle.
+    """
+    if not start_ids:
+        return False
+    return session.execute(
+        text(
+            """
+            with recursive reach(id) as (
+                select id from kpis
+                where tenant_id = :tenant_id
+                  and id = any(cast(:start_ids as uuid[]))
+                union
+                select i.source_ref
+                from kpi_inputs i
+                join reach r on i.kpi_id = r.id
+                where i.tenant_id = :tenant_id
+                  and i.source_type = 'kpi'
+            )
+            select exists (select 1 from reach where id = :kpi_id)
+            """
+        ),
+        {
+            "tenant_id": tenant_id,
+            "start_ids": start_ids,
+            "kpi_id": kpi_id,
+        },
+    ).scalar_one()
+
+
+def _insert_kpi_children(
+    session: Session,
+    tenant_id: UUID,
+    kpi_id: UUID,
+    definition: KpiDefinition,
+) -> None:
+    """Inputs and rules in two set-based inserts, keeping their order."""
+    if definition.inputs:
+        session.execute(
+            text(
+                """
+                insert into kpi_inputs
+                    (tenant_id, kpi_id, source_type, source_ref, label, created_at)
+                select :tenant_id, :kpi_id, v.source_type, v.source_ref, v.label,
+                       now() + (v.ord * interval '1 microsecond')
+                from unnest(
+                    cast(:source_types as text[]),
+                    cast(:source_refs as uuid[]),
+                    cast(:labels as text[])
+                ) with ordinality as v(source_type, source_ref, label, ord)
+                """
+            ),
+            {
+                "tenant_id": tenant_id,
+                "kpi_id": kpi_id,
+                "source_types": [item.source_type for item in definition.inputs],
+                "source_refs": [item.source_ref for item in definition.inputs],
+                "labels": [item.label for item in definition.inputs],
+            },
+        )
+    if definition.rules:
+        session.execute(
+            text(
+                """
+                insert into kpi_rules (tenant_id, kpi_id, rule, created_at)
+                select :tenant_id, :kpi_id, r.rule,
+                       now() + (r.ord * interval '1 microsecond')
+                from unnest(cast(:rules as text[]))
+                     with ordinality as r(rule, ord)
+                """
+            ),
+            {
+                "tenant_id": tenant_id,
+                "kpi_id": kpi_id,
+                "rules": list(definition.rules),
+            },
+        )
+
+
+def create_kpi(
+    session: Session, tenant_id: UUID, definition: KpiDefinition
+) -> UUID:
+    """Insert one KPI and its children. Three statements; the caller commits."""
+    kpi_id = session.execute(
+        text(
+            """
+            insert into kpis
+                (tenant_id, name, also_called, description, grain,
+                 time_column, formula, default_period_days, unit)
+            values
+                (:tenant_id, :name, :also_called, :description, :grain,
+                 :time_column, :formula, :default_period_days, :unit)
+            returning id
+            """
+        ),
+        {
+            "tenant_id": tenant_id,
+            "name": definition.name,
+            "also_called": definition.also_called,
+            "description": definition.description,
+            "grain": definition.grain,
+            "time_column": definition.time_column,
+            "formula": definition.formula,
+            "default_period_days": definition.default_period_days,
+            "unit": definition.unit,
+        },
+    ).scalar_one()
+    _insert_kpi_children(session, tenant_id, kpi_id, definition)
+    return kpi_id
+
+
+def replace_kpi(
+    session: Session,
+    tenant_id: UUID,
+    kpi_id: UUID,
+    definition: KpiDefinition,
+) -> bool:
+    """Replace one KPI and its children. Five statements; the caller commits."""
+    result = session.execute(
+        text(
+            """
+            update kpis
+            set name = :name, also_called = :also_called,
+                description = :description, grain = :grain,
+                time_column = :time_column, formula = :formula,
+                default_period_days = :default_period_days, unit = :unit
+            where tenant_id = :tenant_id and id = :kpi_id
+            """
+        ),
+        {
+            "tenant_id": tenant_id,
+            "kpi_id": kpi_id,
+            "name": definition.name,
+            "also_called": definition.also_called,
+            "description": definition.description,
+            "grain": definition.grain,
+            "time_column": definition.time_column,
+            "formula": definition.formula,
+            "default_period_days": definition.default_period_days,
+            "unit": definition.unit,
+        },
+    )
+    if result.rowcount == 0:
+        return False
+    session.execute(
+        text(
+            "delete from kpi_inputs "
+            "where tenant_id = :tenant_id and kpi_id = :kpi_id"
+        ),
+        {"tenant_id": tenant_id, "kpi_id": kpi_id},
+    )
+    session.execute(
+        text(
+            "delete from kpi_rules "
+            "where tenant_id = :tenant_id and kpi_id = :kpi_id"
+        ),
+        {"tenant_id": tenant_id, "kpi_id": kpi_id},
+    )
+    _insert_kpi_children(session, tenant_id, kpi_id, definition)
+    return True
+#End of Task 09-02
