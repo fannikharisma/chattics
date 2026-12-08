@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 from app.ai import AI, ChartSuggestion, ModelTarget
 from app.briefing import (
     BriefingSettings,
+    ConversationBrief,
     SemanticLayer,
     TenantContext,
     build_briefing,
@@ -35,6 +36,7 @@ from app.repo import (
     add_message,
     add_query_log,
     get_data_source,
+    get_last_assistant_message,
     get_model_settings,
     get_tenant_settings,
     list_kpis,
@@ -46,7 +48,25 @@ _MODEL_MESSAGE = "Choose and save an AI model before asking a Question."
 _QUERY_FAILED_MESSAGE = "The Query could not run. Try asking again in a moment."
 _KPI_MISMATCH_MESSAGE = "The Answer did not match a saved KPI. Please ask again."
 _RETRY_NOTE = "The first attempt failed, so the Query was run once more."
+_PREVIOUS_KIND = {"assumption": "table", "kpi_note": "kpi"}
 
+def _conversation_brief(
+    session: Session, tenant: TenantRecord, conversation: ConversationRecord
+) -> ConversationBrief | None:
+    """The last answer's reusable shape, or None. Never rows or Query text."""
+    last = get_last_assistant_message(session, tenant.id, conversation.id)
+    if last is None or last.question is None:
+        return None
+    kind = _PREVIOUS_KIND.get(last.kind)
+    if kind is None:  # clarification, or anything that is not a result
+        return None
+    content = last.content or {}
+    return ConversationBrief(
+        previous_question=last.question,
+        previous_columns=tuple(content.get("columns") or ()),
+        previous_kind=kind,
+        previous_kpi_name=content.get("kpi_name"),
+    )
 
 @dataclass(frozen=True, slots=True)
 class Answer:
@@ -129,7 +149,7 @@ def answer_question(
     kpis = list_kpis(session, tenant.id)
     briefing = build_briefing(
         TenantContext(id=tenant.id, maximum_period_days=maximum),
-        None,
+        _conversation_brief(session, tenant, conversation),
         question,
         connector,
         SemanticLayer(),

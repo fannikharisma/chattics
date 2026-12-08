@@ -406,3 +406,83 @@ def test_asking_without_a_working_model_is_refused(db):
     assert raised.value.code == "model_not_configured"
     assert raised.value.status == 409
     assert _messages(db, seeded) == []
+
+def test_first_question_has_no_previous_result(db):
+    seeded = seed(db)
+    ai = FakeAI()
+
+    ask(db, seeded, _LATE, ai=ai)
+
+    assert ai.answer_calls[0]["previous_result"] is None
+
+
+def test_followup_briefing_contains_previous_question_and_columns(db):
+    seeded = seed(db)
+    ai = FakeAI()
+
+    ask(db, seeded, _LATE, ai=ai)
+    ask(db, seeded, "only the top 3", ai=ai)
+
+    previous = ai.answer_calls[1]["previous_result"]
+    assert previous["question"] == _LATE
+    assert previous["columns"] == [
+        "vendor_id",
+        "month",
+        "po_units",
+        "promised_date",
+        "delivered_date",
+    ]
+    assert previous["kind"] == "table"
+
+
+def test_followup_briefing_contains_no_rows(db):
+    seeded = seed(db)
+    ai = FakeAI()
+
+    ask(db, seeded, _LATE, ai=ai)
+    ask(db, seeded, "only the top 3", ai=ai)
+
+    rendered = json.dumps(ai.answer_calls[1])
+    for value in ("Northwind Traders", "Globex GmbH", "2026-07-10"):
+        assert value not in rendered
+
+
+def test_followup_never_includes_the_previous_query_text(db):
+    seeded = seed(db)
+    ai = FakeAI()
+    connector = FakeConnector()
+
+    ask(db, seeded, _LATE, ai=ai, connector=connector)
+    ask(db, seeded, "only the top 3", ai=ai, connector=connector)
+
+    assert connector.runs[0] not in json.dumps(ai.answer_calls[1])
+
+
+def test_followup_briefing_carries_a_kpi_kind_and_name(db):
+    seeded = seed(db)
+    _insert_kpi(db, seeded.tenant.id)
+    ai = FakeAI()
+
+    ask(db, seeded, "forecast accuracy for the last year", ai=ai)
+    ask(db, seeded, "and by vendor", ai=ai)
+
+    previous = ai.answer_calls[1]["previous_result"]
+    assert previous["kind"] == "kpi"
+    assert previous["kpi_name"] == "Forecast accuracy (SMAPE)"
+
+
+def test_followup_returns_a_new_table_and_message(db):
+    seeded = seed(db)
+
+    first, _ = ask(db, seeded, _LATE)
+    second, _ = ask(db, seeded, "only the top 3")
+
+    assert second.kind == "answer"
+    assert second.message_id != first.message_id
+    assert len(_logs(db, seeded)) == 2
+    assert [m["kind"] for m in _messages(db, seeded)] == [
+        "question",
+        "assumption",
+        "question",
+        "assumption",
+    ]

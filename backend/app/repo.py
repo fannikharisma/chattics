@@ -898,6 +898,45 @@ def list_messages(
     ).mappings().all()
     return [MessageRecord(**dict(row)) for row in rows]
 
+@dataclass(frozen=True, slots=True)
+class LastAssistantRecord:
+    kind: str
+    content: dict[str, Any]
+    question: str | None
+
+
+def get_last_assistant_message(
+    session: Session, tenant_id: UUID, conversation_id: UUID
+) -> LastAssistantRecord | None:
+    """The newest assistant message and the Question that led to it.
+
+    One row, indexed lookup, no rows of data and no Query text.
+    """
+    row = session.execute(
+        text(
+            """
+            select a.kind, a.content, p.content->>'text' as question
+            from messages a
+            left join lateral (
+                select u.content
+                from messages u
+                where u.tenant_id = a.tenant_id
+                  and u.conversation_id = a.conversation_id
+                  and u.role = 'user'
+                  and (u.created_at, u.id) < (a.created_at, a.id)
+                order by u.created_at desc, u.id desc
+                limit 1
+            ) p on true
+            where a.tenant_id = :tenant_id
+              and a.conversation_id = :conversation_id
+              and a.role = 'assistant'
+            order by a.created_at desc, a.id desc
+            limit 1
+            """
+        ),
+        {"tenant_id": tenant_id, "conversation_id": conversation_id},
+    ).mappings().one_or_none()
+    return LastAssistantRecord(**dict(row)) if row is not None else None
 
 def get_message(
     session: Session, tenant_id: UUID, message_id: UUID, user_id: UUID

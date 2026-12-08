@@ -9,7 +9,7 @@ test can inspect the exact dict the model would receive.
 import re
 from dataclasses import dataclass
 from datetime import date
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
 from app.connectors.base import Connector
@@ -116,10 +116,13 @@ class KpiBrief:
 
 @dataclass(frozen=True, slots=True)
 class ConversationBrief:
-    """What a follow-up may reuse: the last Question and its columns, never rows."""
+    """What a follow-up may reuse: the last answer's Question, columns and kind.
+    Never rows, never the Query text."""
 
     previous_question: str | None = None
     previous_columns: tuple[str, ...] = ()
+    previous_kind: Literal["table", "kpi"] | None = None
+    previous_kpi_name: str | None = None
 
 
 def grain_for(question: str) -> str:
@@ -221,6 +224,8 @@ def build_briefing(
         previous_result = {
             "question": conversation.previous_question,
             "columns": list(conversation.previous_columns),
+            "kind": conversation.previous_kind,
+            "kpi_name": conversation.previous_kpi_name,
         }
     return {
         "today": settings.today.isoformat(),

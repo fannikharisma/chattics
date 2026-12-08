@@ -153,17 +153,20 @@ def test_kpi_is_rendered_as_plain_sentences():
     assert "Rule: Ignore months with no actual units." in sentences
 
 
-def test_previous_result_carries_the_question_and_columns_only():
+def test_previous_result_carries_the_question_columns_and_kind():
     briefing = _brief(
         conversation=ConversationBrief(
             previous_question="which vendors delivered late?",
             previous_columns=("vendor_id", "po_units"),
+            previous_kind="table",
         )
     )
 
     assert briefing["previous_result"] == {
         "question": "which vendors delivered late?",
         "columns": ["vendor_id", "po_units"],
+        "kind": "table",
+        "kpi_name": None,
     }
 
 
