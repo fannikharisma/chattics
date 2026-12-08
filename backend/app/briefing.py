@@ -39,7 +39,6 @@ _GRAIN_LABELS: dict[str, str] = {
     "yearly": "Year",
 }
 
-
 # Longest grain first: a Question naming several grains gets the widest span.
 _GRAIN_WORDS: tuple[tuple[str, str], ...] = (
     ("yearly", r"\b(year|years|yearly|annual|annually)\b"),
@@ -116,13 +115,14 @@ class KpiBrief:
 
 @dataclass(frozen=True, slots=True)
 class ConversationBrief:
-    """What a follow-up may reuse: the last answer's Question, columns and kind.
-    Never rows, never the Query text."""
+    """What a follow-up may reuse: the last assistant turn's Question, columns,
+    kind, and a Clarification when that turn was one. Never rows, never the Query."""
 
     previous_question: str | None = None
     previous_columns: tuple[str, ...] = ()
-    previous_kind: Literal["table", "kpi"] | None = None
+    previous_kind: Literal["table", "kpi", "clarification"] | None = None
     previous_kpi_name: str | None = None
+    previous_clarification: str | None = None
 
 
 def grain_for(question: str) -> str:
@@ -226,6 +226,7 @@ def build_briefing(
             "columns": list(conversation.previous_columns),
             "kind": conversation.previous_kind,
             "kpi_name": conversation.previous_kpi_name,
+            "clarification": conversation.previous_clarification,
         }
     return {
         "today": settings.today.isoformat(),
@@ -237,5 +238,3 @@ def build_briefing(
         "previous_result": previous_result,
         "question": question,
     }
-
-    

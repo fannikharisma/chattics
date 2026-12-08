@@ -161,7 +161,7 @@ def ask(db, seeded, question, *, ai=None, connector=None):
 def _messages(db, seeded):
     return db.execute(
         text(
-            "select role, kind, content from messages "
+            "select role, kind, content, query_log_id from messages "
             "where conversation_id = :id order by created_at, id"
         ),
         {"id": seeded.conversation.id},
@@ -483,6 +483,52 @@ def test_followup_returns_a_new_table_and_message(db):
     assert [m["kind"] for m in _messages(db, seeded)] == [
         "question",
         "assumption",
+        "question",
+        "assumption",
+    ]
+
+def test_clarification_is_stored_and_returned(db):
+    seeded = seed(db)
+
+    answer, connector = ask(db, seeded, "unclear which one?")
+
+    assert answer.kind == "clarification"
+    assert answer.clarification == "Which vendor do you mean, and for which period?"
+    assert _logs(db, seeded) == []
+    messages = _messages(db, seeded)
+    assert [message["kind"] for message in messages] == [
+        "question",
+        "clarification",
+    ]
+    assert messages[1]["content"]["text"] == answer.clarification
+    assert messages[1]["query_log_id"] is None
+    assert connector.runs == []
+
+def test_next_question_sees_the_clarification(db):
+    seeded = seed(db)
+    ai = FakeAI()
+
+    ask(db, seeded, "unclear which one?", ai=ai)
+    answer, _ = ask(db, seeded, _LATE, ai=ai)
+
+    previous = ai.answer_calls[1]["previous_result"]
+    assert previous["kind"] == "clarification"
+    assert previous["clarification"] == (
+        "Which vendor do you mean, and for which period?"
+    )
+    assert answer.kind == "answer"
+
+
+def test_clarification_does_not_break_the_thread(db):
+    seeded = seed(db)
+
+    ask(db, seeded, "unclear which one?")
+    answer, _ = ask(db, seeded, "which vendors exist?")
+
+    assert answer.kind == "answer"
+    assert [message["kind"] for message in _messages(db, seeded)] == [
+        "question",
+        "clarification",
         "question",
         "assumption",
     ]

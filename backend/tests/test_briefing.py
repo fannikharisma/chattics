@@ -167,9 +167,27 @@ def test_previous_result_carries_the_question_columns_and_kind():
         "columns": ["vendor_id", "po_units"],
         "kind": "table",
         "kpi_name": None,
+        "clarification": None,
     }
 
 
 def test_no_previous_result_on_a_first_question():
     assert _brief(conversation=ConversationBrief())["previous_result"] is None
     assert _brief(conversation=None)["previous_result"] is None
+
+def test_previous_result_can_carry_a_clarification():
+    briefing = _brief(
+        conversation=ConversationBrief(
+            previous_question="which one?",
+            previous_kind="clarification",
+            previous_clarification="Which vendor do you mean?",
+        )
+    )
+
+    assert briefing["previous_result"] == {
+        "question": "which one?",
+        "columns": [],
+        "kind": "clarification",
+        "kpi_name": None,
+        "clarification": "Which vendor do you mean?",
+    }

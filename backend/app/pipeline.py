@@ -48,7 +48,11 @@ _MODEL_MESSAGE = "Choose and save an AI model before asking a Question."
 _QUERY_FAILED_MESSAGE = "The Query could not run. Try asking again in a moment."
 _KPI_MISMATCH_MESSAGE = "The Answer did not match a saved KPI. Please ask again."
 _RETRY_NOTE = "The first attempt failed, so the Query was run once more."
-_PREVIOUS_KIND = {"assumption": "table", "kpi_note": "kpi"}
+_PREVIOUS_KIND = {
+    "assumption": "table",
+    "kpi_note": "kpi",
+    "clarification": "clarification",
+}
 
 def _conversation_brief(
     session: Session, tenant: TenantRecord, conversation: ConversationRecord
@@ -66,6 +70,9 @@ def _conversation_brief(
         previous_columns=tuple(content.get("columns") or ()),
         previous_kind=kind,
         previous_kpi_name=content.get("kpi_name"),
+        previous_clarification=(
+            content.get("text") if kind == "clarification" else None
+        ),
     )
 
 @dataclass(frozen=True, slots=True)
