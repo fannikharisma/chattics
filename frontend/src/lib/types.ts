@@ -53,3 +53,7 @@ export type SemanticTableDetail =
   components["schemas"]["SemanticTableDetailResponse"];
 export type SemanticTables = components["schemas"]["SemanticTablesResponse"];
 export type SemanticTableUpdate = components["schemas"]["SemanticTableUpdate"];
+
+export type KpiSummary = components["schemas"]["KpiSummaryResponse"];
+export type KpiDetail = components["schemas"]["KpiDetailResponse"];
+export type KpiWrite = components["schemas"]["KpiWriteRequest"];

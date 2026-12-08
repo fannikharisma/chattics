@@ -6,13 +6,16 @@ import { buttonClasses } from "@/components/ui/button";
 import { ApiError } from "@/lib/api";
 import { serverFetch } from "@/lib/api.server";
 import { getContext } from "@/lib/session";
-import type { SemanticTableDetail, SemanticTables } from "@/lib/types";
+import type { KpiDetail, KpiSummary, SemanticTableDetail, SemanticTables } from "@/lib/types";
 
 import { SemanticWorkspace } from "./semantic-workspace";
+
+import { KpiWorkspace } from "./kpi-workspace";
 
 type SearchParams = {
   tab?: string | string[];
   table?: string | string[];
+  kpi?: string | string[];
 };
 
 export default function SemanticPage({
@@ -77,12 +80,37 @@ async function SemanticContent({
   const tableParam = Array.isArray(params.table)
     ? params.table[0]
     : params.table;
+  const kpiParam = Array.isArray(params.kpi) ? params.kpi[0] : params.kpi;
   const tab = tabParam === "kpis" ? "kpis" : "tables";
 
   const data = await serverFetch<SemanticTables>("/semantic/tables");
 
+  if (tab === "kpis") {
+    const kpis = await serverFetch<KpiSummary[]>("/semantic/kpis");
+    let kpiDetail: KpiDetail | null = null;
+    if (kpiParam !== "new" && kpis.length > 0) {
+      const selected = kpis.find((kpi) => kpi.id === kpiParam) ?? kpis[0];
+      try {
+        kpiDetail = await serverFetch<KpiDetail>(
+          `/semantic/kpis/${selected.id}`,
+        );
+      } catch (error) {
+        if (!(error instanceof ApiError) || error.status !== 404) throw error;
+      }
+    }
+    return (
+      <KpiWorkspace
+        key={kpiDetail?.id ?? "new"}
+        kpis={kpis}
+        detail={kpiDetail}
+        tables={data.tables}
+        kpiCount={data.tabs.kpis}
+      />
+    );
+  }
+
   let detail: SemanticTableDetail | null = null;
-  if (tab === "tables" && data.tables.length > 0) {
+  if (data.tables.length > 0) {
     const selected =
       data.tables.find((table) => table.id === tableParam) ?? data.tables[0];
     try {
@@ -96,7 +124,7 @@ async function SemanticContent({
 
   return (
     <SemanticWorkspace
-      key={`${tab}-${detail?.id ?? "none"}-${detail?.column_count ?? 0}`}
+      key={`${detail?.id ?? "none"}-${detail?.column_count ?? 0}`}
       data={data}
       detail={detail}
       tab={tab}

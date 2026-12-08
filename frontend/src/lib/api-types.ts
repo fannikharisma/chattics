@@ -96,6 +96,63 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/semantic/kpis": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Kpis
+         * @description Every KPI of the Tenant, with the same reading the detail gives.
+         */
+        get: operations["read_kpis_api_semantic_kpis_get"];
+        put?: never;
+        /** Create Kpi Definition */
+        post: operations["create_kpi_definition_api_semantic_kpis_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/semantic/kpis/{kpi_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Kpi */
+        get: operations["read_kpi_api_semantic_kpis__kpi_id__get"];
+        /** Update Kpi Definition */
+        put: operations["update_kpi_definition_api_semantic_kpis__kpi_id__put"];
+        post?: never;
+        /** Delete Kpi Definition */
+        delete: operations["delete_kpi_definition_api_semantic_kpis__kpi_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/semantic/kpis/{kpi_id}/reading": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Kpi Reading */
+        get: operations["read_kpi_reading_api_semantic_kpis__kpi_id__reading_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/model-settings": {
         parameters: {
             query?: never;
@@ -586,6 +643,138 @@ export interface components {
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /** KpiDetailResponse */
+        KpiDetailResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Also Called */
+            also_called: string | null;
+            /** Grain */
+            grain: string;
+            /** Default Period Days */
+            default_period_days: number | null;
+            /** Input Count */
+            input_count: number;
+            /** Ai Reading */
+            ai_reading: string;
+            /** Description */
+            description: string | null;
+            /** Time Column */
+            time_column: string;
+            /** Formula */
+            formula: string;
+            /** Unit */
+            unit: string | null;
+            /** Inputs */
+            inputs: components["schemas"]["KpiInputResponse"][];
+            /** Rules */
+            rules: string[];
+        };
+        /** KpiInputPayload */
+        KpiInputPayload: {
+            /**
+             * Source Type
+             * @enum {string}
+             */
+            source_type: "column" | "kpi";
+            /**
+             * Source Ref
+             * Format: uuid
+             */
+            source_ref: string;
+            /**
+             * Label
+             * @default
+             */
+            label: string;
+        };
+        /** KpiInputResponse */
+        KpiInputResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Source Type
+             * @enum {string}
+             */
+            source_type: "column" | "kpi";
+            /**
+             * Source Ref
+             * Format: uuid
+             */
+            source_ref: string;
+            /** Label */
+            label: string;
+            /** Source Name */
+            source_name: string;
+        };
+        /** KpiReadingResponse */
+        KpiReadingResponse: {
+            /** Text */
+            text: string;
+        };
+        /** KpiSummaryResponse */
+        KpiSummaryResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Also Called */
+            also_called: string | null;
+            /** Grain */
+            grain: string;
+            /** Default Period Days */
+            default_period_days: number | null;
+            /** Input Count */
+            input_count: number;
+            /** Ai Reading */
+            ai_reading: string;
+        };
+        /** KpiWriteRequest */
+        KpiWriteRequest: {
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            /** Also Called */
+            also_called?: string | null;
+            /** Description */
+            description?: string | null;
+            /**
+             * Grain
+             * @default
+             */
+            grain: string;
+            /**
+             * Time Column
+             * @default
+             */
+            time_column: string;
+            /**
+             * Formula
+             * @default
+             */
+            formula: string;
+            /** Default Period Days */
+            default_period_days?: number | null;
+            /** Unit */
+            unit?: string | null;
+            /** Inputs */
+            inputs?: components["schemas"]["KpiInputPayload"][];
+            /** Rules */
+            rules?: string[];
         };
         /** MeResponse */
         MeResponse: {
@@ -1099,6 +1288,185 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SemanticTableDetailResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_kpis_api_semantic_kpis_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KpiSummaryResponse"][];
+                };
+            };
+        };
+    };
+    create_kpi_definition_api_semantic_kpis_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KpiWriteRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KpiDetailResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_kpi_api_semantic_kpis__kpi_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kpi_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KpiDetailResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_kpi_definition_api_semantic_kpis__kpi_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kpi_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KpiWriteRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KpiDetailResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_kpi_definition_api_semantic_kpis__kpi_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kpi_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_kpi_reading_api_semantic_kpis__kpi_id__reading_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kpi_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KpiReadingResponse"];
                 };
             };
             /** @description Validation Error */
