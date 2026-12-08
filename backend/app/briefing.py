@@ -15,12 +15,30 @@ from uuid import UUID
 from app.connectors.base import Connector
 
 _GRAIN_PERIOD_DAYS: dict[str, int] = {
+    "day": 90,
     "daily": 90,
+    "week": 91,
     "weekly": 91,
+    "month": 365,
     "monthly": 365,
+    "quarter": 365,
+    "year": 1825,
     "yearly": 1825,
 }
 _DEFAULT_GRAIN = "monthly"
+
+_GRAIN_LABELS: dict[str, str] = {
+    "day": "Day",
+    "daily": "Day",
+    "week": "Week",
+    "weekly": "Week",
+    "month": "Month",
+    "monthly": "Month",
+    "quarter": "Quarter",
+    "year": "Year",
+    "yearly": "Year",
+}
+
 
 # Longest grain first: a Question naming several grains gets the widest span.
 _GRAIN_WORDS: tuple[tuple[str, str], ...] = (
@@ -125,7 +143,6 @@ def kpi_default_period_days(kpi: KpiBrief, maximum_period_days: int) -> int:
     )
     return min(own, maximum_period_days)
 
-
 def kpi_sentences(kpi: KpiBrief, maximum_period_days: int) -> list[str]:
     """The KPI as plain sentences. Ticket 09's screen reuses this, never a copy."""
     sentences = [f"Name: {kpi.name}"]
@@ -133,7 +150,7 @@ def kpi_sentences(kpi: KpiBrief, maximum_period_days: int) -> list[str]:
         sentences.append(f"Also called: {kpi.also_called}")
     if kpi.description:
         sentences.append(f"What it means: {kpi.description}")
-    sentences.append(f"Compare at: {kpi.grain}")
+    sentences.append(f"Compare at: {_GRAIN_LABELS.get(kpi.grain, kpi.grain)}")
     sentences.append(f"Time column: {kpi.time_column}")
     sentences.append(f"Formula: {kpi.formula}")
     if kpi.unit:
@@ -143,6 +160,13 @@ def kpi_sentences(kpi: KpiBrief, maximum_period_days: int) -> list[str]:
     sentences.extend(f"Rule: {rule}" for rule in kpi.rules)
     return sentences
 
+AI_SEES_NO_ROWS = "The AI sees this text and never rows of data."
+
+def kpi_ai_reading(kpi: KpiBrief, maximum_period_days: int) -> str:
+    """The exact text the AI receives for this KPI, and the panel shows."""
+    return "\n".join(
+        [*kpi_sentences(kpi, maximum_period_days), AI_SEES_NO_ROWS]
+    )
 
 def _table_dict(table: SemanticTable) -> dict[str, Any]:
     return {
@@ -177,6 +201,7 @@ def _kpi_dict(kpi: KpiBrief, maximum_period_days: int) -> dict[str, Any]:
         "inputs": list(kpi.inputs),
         "rules": list(kpi.rules),
         "sentences": kpi_sentences(kpi, maximum_period_days),
+        "ai_reading": kpi_ai_reading(kpi, maximum_period_days),
     }
 
 

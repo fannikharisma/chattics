@@ -60,7 +60,7 @@ def _semantic() -> SemanticLayer:
 def _kpi(**overrides) -> KpiBrief:
     fields = {
         "name": "Forecast accuracy (SMAPE)",
-        "grain": "monthly",
+        "grain": "month",
         "time_column": "month",
         "formula": "100 minus SMAPE of forecast units against actual units",
         "unit": "%",
@@ -89,7 +89,7 @@ def test_briefing_carries_only_the_agreed_keys():
     assert set(briefing) == _BRIEFING_KEYS
     assert set(briefing["tables"][0]) == _TABLE_KEYS
     assert set(briefing["tables"][0]["columns"][0]) == {"name", "meaning"}
-    assert "rows" not in json.dumps(briefing)
+    assert '"rows"' not in json.dumps(briefing)
 
 
 def test_briefing_describes_tables_and_the_question():
@@ -148,7 +148,7 @@ def test_kpi_is_rendered_as_plain_sentences():
     sentences = kpi_sentences(_kpi(), 730)
 
     assert "Name: Forecast accuracy (SMAPE)" in sentences
-    assert "Compare at: monthly" in sentences
+    assert "Compare at: Month" in sentences
     assert "Default period: 365 days" in sentences
     assert "Rule: Ignore months with no actual units." in sentences
 

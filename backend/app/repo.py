@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 from uuid import UUID
-from app.kpis import KpiDefinition, KpiSource
+from app.kpis import KpiDefinition, KpiSource, input_text
 
 from sqlalchemy import text
 from sqlalchemy.orm import Session
@@ -650,17 +650,32 @@ def list_kpis(session: Session, tenant_id: UUID) -> list["KpiBrief"]:
     inputs: dict[UUID, list[str]] = {}
     for row in session.execute(
         text(
-            "select kpi_id, label from kpi_inputs "
-            "where tenant_id = :tenant_id order by created_at"
+            """
+            select i.kpi_id, i.label,
+                   coalesce(c.column_name, k.name, '') as source_name
+            from kpi_inputs i
+            left join sl_columns c
+              on i.source_type = 'column'
+             and c.tenant_id = i.tenant_id
+             and c.id = i.source_ref
+            left join kpis k
+              on i.source_type = 'kpi'
+             and k.tenant_id = i.tenant_id
+             and k.id = i.source_ref
+            where i.tenant_id = :tenant_id
+            order by i.created_at, i.id
+            """
         ),
         {"tenant_id": tenant_id},
     ).mappings():
-        inputs.setdefault(row["kpi_id"], []).append(row["label"])
+        inputs.setdefault(row["kpi_id"], []).append(
+            input_text(row["label"], row["source_name"])
+        )
     rules: dict[UUID, list[str]] = {}
     for row in session.execute(
         text(
             "select kpi_id, rule from kpi_rules "
-            "where tenant_id = :tenant_id order by created_at"
+            "where tenant_id = :tenant_id order by created_at, id"
         ),
         {"tenant_id": tenant_id},
     ).mappings():
@@ -1564,3 +1579,142 @@ def replace_kpi(
     _insert_kpi_children(session, tenant_id, kpi_id, definition)
     return True
 #End of Task 09-02
+
+#Start of Task 09-03
+@dataclass(frozen=True, slots=True)
+class KpiInputRecord:
+    id: UUID
+    source_type: str
+    source_ref: UUID
+    label: str
+    source_name: str
+
+
+@dataclass(frozen=True, slots=True)
+class KpiDetailRecord:
+    id: UUID
+    name: str
+    also_called: str | None
+    description: str | None
+    grain: str
+    time_column: str
+    formula: str
+    default_period_days: int | None
+    unit: str | None
+    inputs: tuple[KpiInputRecord, ...]
+    rules: tuple[str, ...]
+
+
+_INPUT_SOURCE_JOIN = """
+    from kpi_inputs i
+    left join sl_columns c
+      on i.source_type = 'column'
+     and c.tenant_id = i.tenant_id
+     and c.id = i.source_ref
+    left join kpis k
+      on i.source_type = 'kpi'
+     and k.tenant_id = i.tenant_id
+     and k.id = i.source_ref
+"""
+
+
+def get_kpi_detail(
+    session: Session, tenant_id: UUID, kpi_id: UUID
+) -> KpiDetailRecord | None:
+    """One KPI with its inputs (and source names) and rules, or None."""
+    row = session.execute(
+        text(
+            """
+            select id, name, also_called, description, grain, time_column,
+                   formula, default_period_days, unit
+            from kpis
+            where tenant_id = :tenant_id and id = :kpi_id
+            """
+        ),
+        {"tenant_id": tenant_id, "kpi_id": kpi_id},
+    ).mappings().one_or_none()
+    if row is None:
+        return None
+
+    inputs = tuple(
+        KpiInputRecord(
+            id=item["id"],
+            source_type=item["source_type"],
+            source_ref=item["source_ref"],
+            label=item["label"],
+            source_name=item["source_name"] or "",
+        )
+        for item in session.execute(
+            text(
+                """
+                select i.id, i.source_type, i.source_ref, i.label,
+                       coalesce(c.column_name, k.name, '') as source_name
+                """
+                + _INPUT_SOURCE_JOIN
+                + """
+                where i.tenant_id = :tenant_id and i.kpi_id = :kpi_id
+                order by i.created_at, i.id
+                """
+            ),
+            {"tenant_id": tenant_id, "kpi_id": kpi_id},
+        ).mappings()
+    )
+    rules = tuple(
+        session.execute(
+            text(
+                """
+                select rule from kpi_rules
+                where tenant_id = :tenant_id and kpi_id = :kpi_id
+                order by created_at, id
+                """
+            ),
+            {"tenant_id": tenant_id, "kpi_id": kpi_id},
+        ).scalars()
+    )
+    return KpiDetailRecord(
+        id=row["id"],
+        name=row["name"],
+        also_called=row["also_called"],
+        description=row["description"],
+        grain=row["grain"],
+        time_column=row["time_column"],
+        formula=row["formula"],
+        default_period_days=row["default_period_days"],
+        unit=row["unit"],
+        inputs=inputs,
+        rules=rules,
+    )
+
+
+def kpi_dependents(
+    session: Session, tenant_id: UUID, kpi_id: UUID
+) -> list[str]:
+    """Names of the KPIs that use this one. Tenant filtered in the SQL."""
+    return list(
+        session.execute(
+            text(
+                """
+                select distinct k.name
+                from kpi_inputs i
+                join kpis k
+                  on k.tenant_id = i.tenant_id
+                 and k.id = i.kpi_id
+                where i.tenant_id = :tenant_id
+                  and i.source_type = 'kpi'
+                  and i.source_ref = :kpi_id
+                order by k.name
+                """
+            ),
+            {"tenant_id": tenant_id, "kpi_id": kpi_id},
+        ).scalars()
+    )
+
+
+def delete_kpi(session: Session, tenant_id: UUID, kpi_id: UUID) -> bool:
+    """Delete one KPI; its inputs and rules cascade. The caller commits."""
+    result = session.execute(
+        text("delete from kpis where tenant_id = :tenant_id and id = :kpi_id"),
+        {"tenant_id": tenant_id, "kpi_id": kpi_id},
+    )
+    return result.rowcount == 1
+#End of Task 09-03

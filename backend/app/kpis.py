@@ -256,3 +256,7 @@ def validate_definition(
                 )
             },
         )
+
+def input_text(label: str, source_name: str) -> str:
+    """One input as the AI reads it: the admin's name, then its source."""
+    return f"{label} ← {source_name}"

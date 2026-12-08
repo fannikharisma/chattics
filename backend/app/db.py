@@ -13,7 +13,12 @@ from app.config import get_settings
 
 def build_engine(url:str) -> Engine:
     """Builds a SQLAlchemy engine."""
-    return create_engine(url, pool_pre_ping=True)
+    return create_engine(
+    url,
+    pool_pre_ping=True,
+    pool_recycle=180,
+    connect_args={"connect_timeout": 10},
+)
 
 def build_session_factory(engine: Engine) -> sessionmaker[Session]:
     """Builds a SQLAlchemy session factory."""
