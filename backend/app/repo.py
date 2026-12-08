@@ -869,6 +869,8 @@ class MessageRecord:
     content: dict[str, Any]
     verdict: str | None
     created_at: datetime
+    query_text: str | None = None
+    result: str | None = None
 
 
 def list_messages(
@@ -945,15 +947,15 @@ def get_message(
     row = session.execute(
         text(
             """
-            select m.id, m.role, m.kind, m.content, q.verdict, m.created_at
+            select m.id, m.role, m.kind, m.content, q.verdict, m.created_at, q.query_text, q.result
             from messages m
             join conversations c
-              on c.id = m.conversation_id and c.tenant_id = m.tenant_id
+                on c.id = m.conversation_id and c.tenant_id = m.tenant_id
             left join query_log q
-              on q.id = m.query_log_id and q.tenant_id = m.tenant_id
+                on q.id = m.query_log_id and q.tenant_id = m.tenant_id
             where m.tenant_id = :tenant_id
-              and m.id = :message_id
-              and c.user_id = :user_id
+                and m.id = :message_id
+                and c.user_id = :user_id
             """
         ),
         {"tenant_id": tenant_id, "message_id": message_id, "user_id": user_id},

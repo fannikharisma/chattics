@@ -17,13 +17,15 @@ from app.auth import get_tenant_context, require_user
 from app.connectors import ConnectorFactory, get_connector_factory
 from app.db import get_session
 from app.errors import AppError
-from app.pipeline import Answer, answer_question
+from app.pipeline import Answer, answer_question, connection_fields
+from app.query_guard import ROW_CAP
 from app.repo import (
     TenantRecord,
     UserRecord,
     create_conversation,
     get_conversation,
     get_message,
+    get_data_source,
     list_conversations,
     list_messages,
     set_verdict,
@@ -38,6 +40,60 @@ _VERDICT_RECORDED = "You already answered this Assumption."
 
 _VERDICTS = {"yes": "confirmed", "no": "rejected"}
 
+_SHOW_NO_RESULT = "There is no saved result to show for this message."
+_SHOW_FAILED = "The saved result could not run. Please try again in a moment."
+_SHOW_NO_SOURCE = "Reconnect the Data Source before showing this result."
+_ANSWER_KINDS = ("assumption", "kpi_note")
+_SHOWN_RESULTS = ("succeeded", "succeeded_after_retry")
+
+class ShowDataResponse(BaseModel):
+    columns: list[str] = Field(default_factory=list)
+    rows: list[list[Any]] = Field(default_factory=list)
+    row_count: int = 0
+    assumption: str | None = None
+    kpi_name: str | None = None
+    chart_suggestion: ChartSuggestion | None = None
+
+
+@router.post("/messages/{message_id}/show-data", response_model=ShowDataResponse)
+def show_message_data(
+    message_id: UUID,
+    identity: UserRecord = Depends(require_user),
+    tenant: TenantRecord = Depends(get_tenant_context),
+    session: Session = Depends(get_session),
+    connector_factory: ConnectorFactory = Depends(get_connector_factory),
+) -> ShowDataResponse:
+    """Re-run one saved answer's stored Query. Never calls the AI."""
+    message = get_message(session, tenant.id, message_id, identity.id)
+    if message is None:
+        raise AppError("not_found", "This message was not found.", 404)
+    if (
+        message.kind not in _ANSWER_KINDS
+        or not message.query_text
+        or message.result not in _SHOWN_RESULTS
+    ):
+        raise AppError("no_result_to_show", _SHOW_NO_RESULT, 409)
+
+    data_source = get_data_source(session, tenant.id)
+    if data_source is None or data_source.status != "connected":
+        raise AppError("data_source_not_connected", _SHOW_NO_SOURCE, 409)
+
+    connector = connector_factory(connection_fields(data_source))
+    try:
+        connector.dry_run(message.query_text)
+        result = connector.run(message.query_text, ROW_CAP)
+    except AppError:
+        raise AppError("query_failed", _SHOW_FAILED, 500) from None
+
+    content = message.content or {}
+    return ShowDataResponse(
+        columns=result.columns,
+        rows=result.rows,
+        row_count=len(result.rows),
+        assumption=content.get("text"),
+        kpi_name=content.get("kpi_name"),
+        chart_suggestion=content.get("chart_suggestion"),
+    )
 
 class ConversationSummaryResponse(BaseModel):
     id: UUID
