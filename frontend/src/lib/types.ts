@@ -75,3 +75,8 @@ export type WorkbookImportResult = {
 };
 
 export type ShowData = components["schemas"]["ShowDataResponse"];
+
+export type QueryLogRow = components["schemas"]["QueryLogRowResponse"];
+export type QueryLogAsker = components["schemas"]["AskerResponse"];
+export type QueryLogPage = components["schemas"]["QueryLogListResponse"];
+export type QueryLogDetail = components["schemas"]["QueryLogDetailResponse"];

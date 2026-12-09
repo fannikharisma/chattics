@@ -58,6 +58,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/query-log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Query Log */
+        get: operations["read_query_log_api_query_log_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/query-log/{entry_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Query Log Entry */
+        get: operations["read_query_log_entry_api_query_log__entry_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/semantic/tables": {
         parameters: {
             query?: never;
@@ -559,6 +593,23 @@ export interface components {
              */
             question: string;
         };
+        /** AskerResponse */
+        AskerResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "platform_admin" | "tenant_admin" | "user";
+            /** Display Name */
+            display_name: string;
+        };
         /** Body_upload_workbook_api_semantic_workbook_post */
         Body_upload_workbook_api_semantic_workbook_post: {
             /** File */
@@ -584,6 +635,15 @@ export interface components {
             slice_size?: string | null;
             /** Number Mode */
             number_mode?: ("first" | "total") | null;
+        };
+        /** CheckResponse */
+        CheckResponse: {
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Text */
+            text: string;
         };
         /** ChecklistItemResponse */
         ChecklistItemResponse: {
@@ -963,6 +1023,110 @@ export interface components {
             /** Message */
             message: string;
             error: components["schemas"]["ModelTestErrorResponse"] | null;
+        };
+        /** QueryLogAskerDetail */
+        QueryLogAskerDetail: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "platform_admin" | "tenant_admin" | "user";
+            /** Display Name */
+            display_name: string;
+            /** Email */
+            email: string;
+        };
+        /** QueryLogDetailResponse */
+        QueryLogDetailResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Question */
+            question: string;
+            asked_by: components["schemas"]["QueryLogAskerDetail"];
+            /**
+             * Verdict
+             * @enum {string}
+             */
+            verdict: "confirmed" | "rejected" | "no_answer" | "kpi_matched";
+            /**
+             * Result
+             * @enum {string}
+             */
+            result: "succeeded" | "succeeded_after_retry" | "failed";
+            /** Row Count */
+            row_count: number | null;
+            /** Duration Ms */
+            duration_ms: number | null;
+            /** Error */
+            error: string | null;
+            /** Kpi Name */
+            kpi_name: string | null;
+            /** Assumption Text */
+            assumption_text: string | null;
+            /** Trimmed */
+            trimmed: boolean;
+            /** Trim Note */
+            trim_note: string | null;
+            /** Retry Note */
+            retry_note: string | null;
+            /** Query Text */
+            query_text: string | null;
+            /** Checks */
+            checks: components["schemas"]["CheckResponse"][];
+        };
+        /** QueryLogListResponse */
+        QueryLogListResponse: {
+            /** Items */
+            items: components["schemas"]["QueryLogRowResponse"][];
+            /** Total */
+            total: number;
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Askers */
+            askers: components["schemas"]["AskerResponse"][];
+        };
+        /** QueryLogRowResponse */
+        QueryLogRowResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            asked_by: components["schemas"]["AskerResponse"];
+            /** Question */
+            question: string;
+            /**
+             * Verdict
+             * @enum {string}
+             */
+            verdict: "confirmed" | "rejected" | "no_answer" | "kpi_matched";
+            /**
+             * Result
+             * @enum {string}
+             */
+            result: "succeeded" | "succeeded_after_retry" | "failed";
         };
         /** SelectedTenantRequest */
         SelectedTenantRequest: {
@@ -1396,6 +1560,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MeResponse"];
+                };
+            };
+        };
+    };
+    read_query_log_api_query_log_get: {
+        parameters: {
+            query?: {
+                search?: string | null;
+                user_id?: string | null;
+                verdict?: "all" | "confirmed" | "rejected" | "no_answer" | "kpi_matched";
+                result?: "all" | "succeeded" | "succeeded_after_retry" | "failed";
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QueryLogListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_query_log_entry_api_query_log__entry_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entry_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QueryLogDetailResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
