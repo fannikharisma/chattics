@@ -60,4 +60,16 @@ export type KpiSummary = components["schemas"]["KpiSummaryResponse"];
 export type KpiDetail = components["schemas"]["KpiDetailResponse"];
 export type KpiWrite = components["schemas"]["KpiWriteRequest"];
 
+export type WorkbookIssue = {
+  sheet: string;
+  row: number;
+  message: string;
+  suggestion: string | null;
+};
+
+export type WorkbookImportResult = {
+  tables: number;
+  kpis: number;
+};
+
 export type ShowData = components["schemas"]["ShowDataResponse"];

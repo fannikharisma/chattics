@@ -16,6 +16,7 @@ import { z } from "zod";
 import { EmptyState } from "@/components/app/empty-state";
 import { PageHeader } from "@/components/app/page-header";
 import { SaveBar } from "@/components/app/save-bar";
+import { WorkbookActions, WorkbookUploadDialog } from "@/components/app/workbook-actions";
 import { StatusChip } from "@/components/app/status-chip";
 import { Button, buttonClasses } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -46,6 +47,7 @@ import type {
   SemanticTableDetail,
   SemanticTables,
   SemanticTableUpdate,
+  WorkbookImportResult,
 } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -113,6 +115,7 @@ export function SemanticWorkspace({
   const router = useRouter();
   const [pending, setPending] = useState<Pending | null>(null);
   const [leaveOpen, setLeaveOpen] = useState(false);
+  const [uploadOpen, setUploadOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
@@ -195,13 +198,9 @@ export function SemanticWorkspace({
     setLeaveOpen(true);
   }
 
-  function handleUpload() {
-    if (dirty) {
-      setPending({ upload: true });
-      setLeaveOpen(true);
-      return;
-    }
-    setNotice("Upload workbook arrives in ticket 11.");
+  function handleDirtyUpload() {
+    setPending({ upload: true });
+    setLeaveOpen(true);
   }
 
   async function onSubmit(values: Values) {
@@ -237,12 +236,10 @@ export function SemanticWorkspace({
       setLeaveOpen(false);
       if (action && "href" in action) {
         router.push(action.href);
+      } else if (action) {
+        setUploadOpen(true);
       } else {
-        setNotice(
-          action
-            ? "Upload workbook arrives in ticket 11."
-            : `Saved changes to ${saved.name}.`,
-        );
+        setNotice(`Saved changes to ${saved.name}.`);
         router.refresh();
       }
     } catch (error) {
@@ -287,9 +284,27 @@ export function SemanticWorkspace({
     if (action && "href" in action) {
       router.push(action.href);
     } else if (action) {
-      setNotice("Upload workbook arrives in ticket 11.");
-      router.refresh();
+      setUploadOpen(true);
     }
+  }
+
+  async function handleImported(result: WorkbookImportResult) {
+    setNotice(
+      `Semantic Layer updated. ${result.tables} tables, ${result.kpis} KPIs.`,
+    );
+
+    if (detail) {
+      try {
+        const fresh = await apiFetch<SemanticTableDetail>(
+          `/semantic/tables/${detail.id}`,
+        );
+        form.reset(toValues(fresh));
+      } catch {
+        // Keep the success notice; router.refresh still reloads the tab.
+      }
+    }
+
+    router.refresh();
   }
 
   const tablesHref = detail ? `/semantic?table=${detail.id}` : "/semantic";
@@ -304,17 +319,11 @@ export function SemanticWorkspace({
         title="Semantic Layer"
         description="Tell the AI what your data means: the tables, how they join, and what each column holds."
         actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              variant="secondary"
-              onClick={() => setNotice("Download workbook arrives in ticket 11.")}
-            >
-              Download workbook
-            </Button>
-            <Button variant="secondary" onClick={handleUpload}>
-              Upload workbook
-            </Button>
-          </div>
+          <WorkbookActions
+            dirty={dirty}
+            onDirtyUpload={handleDirtyUpload}
+            onOpenUpload={() => setUploadOpen(true)}
+          />
         }
       />
       <p className="-mt-2 mb-4 text-meta text-muted-foreground">
@@ -650,8 +659,9 @@ export function SemanticWorkspace({
             <DialogHeader>
               <DialogTitle>Save your changes first</DialogTitle>
               <DialogDescription>
-                You have unsaved changes to {detail.name}. Save them or discard
-                them before leaving this table.
+                {pending && "upload" in pending
+                  ? `You have unsaved changes to ${detail.name}. Save them or discard them before uploading a workbook.`
+                  : `You have unsaved changes to ${detail.name}. Save them or discard them before leaving this table.`}
               </DialogDescription>
             </DialogHeader>
             <DialogFooter>
@@ -679,6 +689,11 @@ export function SemanticWorkspace({
           </DialogContent>
         </Dialog>
       )}
+      <WorkbookUploadDialog
+        open={uploadOpen}
+        onOpenChange={setUploadOpen}
+        onImported={(result) => void handleImported(result)}
+      />
     </>
   );
 }
