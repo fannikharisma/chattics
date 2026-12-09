@@ -78,6 +78,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/semantic/workbook": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download Workbook
+         * @description Download the whole Semantic Layer as one six-sheet workbook.
+         */
+        get: operations["download_workbook_api_semantic_workbook_get"];
+        put?: never;
+        /**
+         * Upload Workbook
+         * @description Validate the whole workbook, then apply it or change nothing.
+         */
+        post: operations["upload_workbook_api_semantic_workbook_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/semantic/tables/{table_id}": {
         parameters: {
             query?: never;
@@ -420,6 +444,41 @@ export interface paths {
         patch: operations["edit_tenant_api_tenants__tenant_id__patch"];
         trace?: never;
     };
+    "/api/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Users */
+        get: operations["list_users_api_users_get"];
+        put?: never;
+        /** Add User */
+        post: operations["add_user_api_users_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/users/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Edit User */
+        patch: operations["edit_user_api_users__user_id__patch"];
+        trace?: never;
+    };
     "/api/health": {
         parameters: {
             query?: never;
@@ -499,6 +558,11 @@ export interface components {
              * @default
              */
             question: string;
+        };
+        /** Body_upload_workbook_api_semantic_workbook_post */
+        Body_upload_workbook_api_semantic_workbook_post: {
+            /** File */
+            file: string;
         };
         /**
          * ChartSuggestion
@@ -1126,6 +1190,83 @@ export interface components {
             /** Status */
             status?: ("active" | "disabled") | null;
         };
+        /** TenantUserCreateRequest */
+        TenantUserCreateRequest: {
+            /**
+             * Full Name
+             * @default
+             */
+            full_name: string;
+            /**
+             * Email
+             * @default
+             */
+            email: string;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "user" | "tenant_admin";
+        };
+        /** TenantUserCreateResponse */
+        TenantUserCreateResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Full Name */
+            full_name: string;
+            /** Email */
+            email: string;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "user" | "tenant_admin";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "active" | "deactivated";
+            /** Is You */
+            is_you: boolean;
+            /** Sign In Reminder */
+            sign_in_reminder: string;
+        };
+        /** TenantUserResponse */
+        TenantUserResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Full Name */
+            full_name: string;
+            /** Email */
+            email: string;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "user" | "tenant_admin";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "active" | "deactivated";
+            /** Is You */
+            is_you: boolean;
+        };
+        /** TenantUserUpdateRequest */
+        TenantUserUpdateRequest: {
+            /** Full Name */
+            full_name?: string | null;
+            /** Role */
+            role?: ("user" | "tenant_admin") | null;
+            /** Status */
+            status?: ("active" | "deactivated") | null;
+        };
         /** UserResponse */
         UserResponse: {
             /**
@@ -1171,6 +1312,13 @@ export interface components {
              * @enum {string}
              */
             verdict: "confirmed" | "rejected";
+        };
+        /** WorkbookImportResponse */
+        WorkbookImportResponse: {
+            /** Tables */
+            tables: number;
+            /** Kpis */
+            kpis: number;
         };
     };
     responses: never;
@@ -1268,6 +1416,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SemanticTablesResponse"];
+                };
+            };
+        };
+    };
+    download_workbook_api_semantic_workbook_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    upload_workbook_api_semantic_workbook_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_upload_workbook_api_semantic_workbook_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkbookImportResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -2096,6 +2297,107 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TenantResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_users_api_users_get: {
+        parameters: {
+            query?: {
+                search?: string | null;
+                role?: "all" | "tenant_admin" | "user";
+                status?: "all" | "active" | "deactivated";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TenantUserResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_user_api_users_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TenantUserCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TenantUserCreateResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    edit_user_api_users__user_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TenantUserUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TenantUserResponse"];
                 };
             };
             /** @description Validation Error */

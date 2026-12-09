@@ -45,7 +45,7 @@ _SIGN_IN_REMINDER = (
 )
 
 
-class UserResponse(BaseModel):
+class TenantUserResponse(BaseModel):
     id: UUID
     full_name: str
     email: str
@@ -54,17 +54,17 @@ class UserResponse(BaseModel):
     is_you: bool
 
 
-class UserCreateResponse(UserResponse):
+class TenantUserCreateResponse(TenantUserResponse):
     sign_in_reminder: str
 
 
-class UserCreateRequest(BaseModel):
+class TenantUserCreateRequest(BaseModel):
     full_name: str = ""
     email: str = ""
     role: UserRole
 
 
-class UserUpdateRequest(BaseModel):
+class TenantUserUpdateRequest(BaseModel):
     full_name: str | None = None
     role: UserRole | None = None
     status: UserStatus | None = None
@@ -108,8 +108,8 @@ def _last_tenant_admin() -> AppError:
     )
 
 
-def _user_response(user: UserSummary, viewer_id: UUID) -> UserResponse:
-    return UserResponse(
+def _user_response(user: UserSummary, viewer_id: UUID) -> TenantUserResponse:
+    return TenantUserResponse(
         id=user.id,
         full_name=user.full_name,
         email=user.email,
@@ -119,7 +119,7 @@ def _user_response(user: UserSummary, viewer_id: UUID) -> UserResponse:
     )
 
 
-def _validate_new(payload: UserCreateRequest) -> tuple[str, str, str]:
+def _validate_new(payload: TenantUserCreateRequest) -> tuple[str, str, str]:
     fields: dict[str, str] = {}
     full_name = payload.full_name.strip()
     if not full_name:
@@ -134,7 +134,7 @@ def _validate_new(payload: UserCreateRequest) -> tuple[str, str, str]:
     return full_name, email, payload.role
 
 
-def _validate_changes(payload: UserUpdateRequest) -> str | None:
+def _validate_changes(payload: TenantUserUpdateRequest) -> str | None:
     if payload.full_name is None:
         return None
     full_name = payload.full_name.strip()
@@ -143,7 +143,7 @@ def _validate_changes(payload: UserUpdateRequest) -> str | None:
     return full_name
 
 
-@router.get("", response_model=list[UserResponse])
+@router.get("", response_model=list[TenantUserResponse])
 def list_users(
     search: str | None = Query(default=None),
     role: RoleFilter = Query(default="all"),
@@ -151,20 +151,20 @@ def list_users(
     identity: UserRecord = Depends(require_tenant_admin),
     tenant: TenantRecord = Depends(get_tenant_context),
     session: Session = Depends(get_session),
-) -> list[UserResponse]:
+) -> list[TenantUserResponse]:
     users = list_users_for_tenant(
         session, tenant.id, search, role, status_filter
     )
     return [_user_response(user, identity.id) for user in users]
 
 
-@router.post("", response_model=UserCreateResponse, status_code=201)
+@router.post("", response_model=TenantUserCreateResponse, status_code=201)
 def add_user(
-    payload: UserCreateRequest,
+    payload: TenantUserCreateRequest,
     identity: UserRecord = Depends(require_tenant_admin),
     tenant: TenantRecord = Depends(get_tenant_context),
     session: Session = Depends(get_session),
-) -> UserCreateResponse:
+) -> TenantUserCreateResponse:
     full_name, email, role = _validate_new(payload)
 
     if email_taken_in_tenant(session, tenant.id, email):
@@ -178,20 +178,20 @@ def add_user(
         session.rollback()
         raise _email_taken() from None
 
-    return UserCreateResponse(
+    return TenantUserCreateResponse(
         **_user_response(user, identity.id).model_dump(),
         sign_in_reminder=_SIGN_IN_REMINDER,
     )
 
 
-@router.patch("/{user_id}", response_model=UserResponse)
+@router.patch("/{user_id}", response_model=TenantUserResponse)
 def edit_user(
     user_id: UUID,
-    payload: UserUpdateRequest,
+    payload: TenantUserUpdateRequest,
     identity: UserRecord = Depends(require_tenant_admin),
     tenant: TenantRecord = Depends(get_tenant_context),
     session: Session = Depends(get_session),
-) -> UserResponse:
+) -> TenantUserResponse:
     target = get_user_summary(session, tenant.id, user_id)
     if target is None:
         raise _not_found()
