@@ -17,6 +17,7 @@ from app.routers import (
     model_settings,
     semantic,
     tenants,
+    users,
 )
 
 app = FastAPI(title="Chattics API")
@@ -30,6 +31,7 @@ app.include_router(data_source.router)
 app.include_router(context.router)
 app.include_router(conversations.router)
 app.include_router(tenants.router)
+app.include_router(users.router)
 
 app.add_middleware(
     CORSMiddleware,

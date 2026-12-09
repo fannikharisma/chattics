@@ -397,6 +397,139 @@ def set_tenant_admin_email(
     )
 #End of Task 03-01
 
+#Start of Task 12-01
+@dataclass(frozen=True, slots=True)
+class UserSummary:
+    """One row of the Tenant Admin's Users table."""
+
+    id: UUID
+    full_name: str
+    email: str
+    role: str
+    status: str
+
+
+_USER_SUMMARY_SELECT = """
+select id, full_name, email, role, status
+from users
+where tenant_id = :tenant_id
+"""
+
+
+def list_users_for_tenant(
+    session: Session,
+    tenant_id: UUID,
+    search: str | None,
+    role: str,
+    status: str,
+) -> list[UserSummary]:
+    """The Tenant's Users, filtered in SQL. Search matches name or email."""
+    search = search.strip() if search else None
+    conditions = [
+        "(:role = 'all' or role = :role)",
+        "(:status = 'all' or status = :status)",
+    ]
+    params: dict[str, object] = {
+        "tenant_id": tenant_id,
+        "role": role,
+        "status": status,
+    }
+    if search:
+        conditions.append("(full_name ilike :pattern or email ilike :pattern)")
+        params["pattern"] = f"%{search}%"
+
+    rows = session.execute(
+        text(
+            _USER_SUMMARY_SELECT
+            + " and "
+            + " and ".join(conditions)
+            + " order by lower(full_name), id"
+        ),
+        params,
+    ).mappings().all()
+    return [UserSummary(**dict(row)) for row in rows]
+
+
+def get_user_summary(
+    session: Session, tenant_id: UUID, user_id: UUID
+) -> UserSummary | None:
+    row = session.execute(
+        text(_USER_SUMMARY_SELECT + " and id = :user_id"),
+        {"tenant_id": tenant_id, "user_id": user_id},
+    ).mappings().one_or_none()
+    return UserSummary(**dict(row)) if row is not None else None
+
+
+def create_user(
+    session: Session, tenant_id: UUID, full_name: str, email: str, role: str
+) -> UserSummary:
+    """Insert a User in one Tenant with status active; the caller commits."""
+    user_id = session.execute(
+        text(
+            "insert into users (tenant_id, full_name, email, role, status) "
+            "values (:tenant_id, :full_name, :email, :role, 'active') returning id"
+        ),
+        {
+            "tenant_id": tenant_id,
+            "full_name": full_name,
+            "email": email,
+            "role": role,
+        },
+    ).scalar_one()
+    user = get_user_summary(session, tenant_id, user_id)
+    if user is None:
+        raise RuntimeError("User disappeared inside its creation transaction.")
+    return user
+
+
+def update_user(
+    session: Session,
+    tenant_id: UUID,
+    user_id: UUID,
+    *,
+    full_name: str | None = None,
+    role: str | None = None,
+    status: str | None = None,
+) -> None:
+    """Change editable fields on one User in one Tenant; the caller commits."""
+    assignments: list[str] = []
+    params: dict[str, object] = {"tenant_id": tenant_id, "user_id": user_id}
+
+    if full_name is not None:
+        assignments.append("full_name = :full_name")
+        params["full_name"] = full_name
+    if role is not None:
+        assignments.append("role = :role")
+        params["role"] = role
+    if status is not None:
+        assignments.append("status = :status")
+        params["status"] = status
+    if not assignments:
+        return
+
+    session.execute(
+        text(
+            "update users set "
+            + ", ".join(assignments)
+            + " where tenant_id = :tenant_id and id = :user_id"
+        ),
+        params,
+    )
+
+
+def count_active_tenant_admins(session: Session, tenant_id: UUID) -> int:
+    return int(
+        session.execute(
+            text(
+                "select count(*) from users "
+                "where tenant_id = :tenant_id "
+                "and role = 'tenant_admin' and status = 'active'"
+            ),
+            {"tenant_id": tenant_id},
+        ).scalar_one()
+    )
+#End of Task 12-01
+
 #Start of Task 05-03
 @dataclass(frozen=True, slots=True)
 class DataSourceRecord:
