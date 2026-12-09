@@ -3,7 +3,7 @@
 from typing import Literal, cast
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, File, Response, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -25,8 +25,11 @@ from app.repo import (
     list_workbook_columns,
     replace_semantic_table,
     sync_semantic_tables,
+    apply_workbook,
+    get_tenant_settings,
 )
 from app.workbook import JOIN_SEPARATOR, build_workbook
+from app.workbook_import import WorkbookUnreadable, parse_workbook
 
 router = APIRouter(prefix="/api/semantic", tags=["semantic"])
 
@@ -56,6 +59,9 @@ class SemanticTableResponse(BaseModel):
     columns_described: int
     status: SemanticStatus
 
+class WorkbookImportResponse(BaseModel):
+    tables: int
+    kpis: int
 
 class SemanticTableDetailResponse(SemanticTableResponse):
     columns: list[SemanticColumnResponse]
@@ -241,6 +247,81 @@ def download_workbook(
         },
     )
 
+@router.post("/workbook", response_model=WorkbookImportResponse)
+async def upload_workbook(
+    file: UploadFile = File(...),
+    _identity: UserRecord = Depends(require_tenant_admin),
+    tenant: TenantRecord = Depends(get_tenant_context),
+    session: Session = Depends(get_session),
+) -> WorkbookImportResponse:
+    """Validate the whole workbook, then apply it or change nothing."""
+    content = await file.read()
+
+    tables = list_semantic_tables(session, tenant.id)
+    columns = list_workbook_columns(session, tenant.id)
+    existing_kpis = list_kpi_export_details(session, tenant.id)
+
+    table_columns = {table.name: set() for table in tables}
+    for column in columns:
+        table_columns.setdefault(column.table, set()).add(column.column)
+
+    kpi_names = {
+        kpi.name.casefold(): kpi.name for kpi in existing_kpis
+    }
+    kpi_grains = {
+        kpi.name.casefold(): kpi.grain for kpi in existing_kpis
+    }
+    kpi_edges = {
+        kpi.name.casefold(): tuple(
+            item.source_name
+            for item in kpi.inputs
+            if item.source_type == "kpi"
+        )
+        for kpi in existing_kpis
+    }
+    maximum = get_tenant_settings(session, tenant.id).maximum_period_days
+
+    try:
+        parsed = parse_workbook(
+            content,
+            table_columns=table_columns,
+            kpi_names=kpi_names,
+            kpi_grains=kpi_grains,
+            kpi_edges=kpi_edges,
+            maximum_period_days=maximum,
+        )
+    except WorkbookUnreadable:
+        raise AppError(
+            "workbook_unreadable",
+            "This file is not a readable Excel workbook. Download the "
+            "workbook and try again.",
+            422,
+        ) from None
+
+    if parsed.issues:
+        raise AppError(
+            "workbook_invalid",
+            "Nothing was imported. Fix the listed rows and upload again.",
+            422,
+            issues=[issue.as_dict() for issue in parsed.issues],
+        )
+
+    try:
+        apply_workbook(session, tenant.id, parsed)
+        session.commit()
+    except Exception:
+        session.rollback()
+        raise AppError(
+            "workbook_import_failed",
+            "The workbook could not be imported. Nothing was changed. "
+            "Please try again.",
+            500,
+        ) from None
+
+    return WorkbookImportResponse(
+        tables=len(parsed.tables),
+        kpis=len(parsed.kpis),
+    )
 
 @router.get("/tables/{table_id}", response_model=SemanticTableDetailResponse)
 def read_semantic_table(

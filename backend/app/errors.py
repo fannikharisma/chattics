@@ -38,12 +38,14 @@ class AppError(Exception):
         message: str,
         status: int = 400,
         fields: dict[str, str] | None = None,
+        issues: list[dict[str, Any]] | None = None,
     ) -> None:
         super().__init__(message)
         self.code = code
         self.message = message
         self.status = status
         self.fields = fields
+        self.issues = issues
 
 
 def _error_response(
@@ -51,15 +53,24 @@ def _error_response(
     message: str,
     status: int,
     fields: dict[str, str] | None = None,
+    issues: list[dict[str, Any]] | None = None,
 ) -> JSONResponse:
     error: dict[str, Any] = {"code": code, "message": message}
     if fields:
         error["fields"] = fields
+    if issues is not None:
+        error["issues"] = issues
     return JSONResponse(status_code=status, content={"error": error})
 
 
 async def _app_error(request: Request, exc: AppError) -> JSONResponse:
-    return _error_response(exc.code, exc.message, exc.status, exc.fields)
+    return _error_response(
+        exc.code,
+        exc.message,
+        exc.status,
+        exc.fields,
+        exc.issues,
+    )
 
 
 async def _validation_error(
