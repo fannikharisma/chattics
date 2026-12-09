@@ -278,6 +278,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/messages/{message_id}/show-data": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Show Message Data
+         * @description Re-run one saved answer's stored Query. Never calls the AI.
+         */
+        post: operations["show_message_data_api_messages__message_id__show_data_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/conversations": {
         parameters: {
             query?: never;
@@ -1014,6 +1034,23 @@ export interface components {
             /** Kpis */
             kpis: number;
         };
+        /** ShowDataResponse */
+        ShowDataResponse: {
+            /** Columns */
+            columns?: string[];
+            /** Rows */
+            rows?: unknown[][];
+            /**
+             * Row Count
+             * @default 0
+             */
+            row_count: number;
+            /** Assumption */
+            assumption?: string | null;
+            /** Kpi Name */
+            kpi_name?: string | null;
+            chart_suggestion?: components["schemas"]["ChartSuggestion"] | null;
+        };
         /** SignInRequest */
         SignInRequest: {
             /** Tenant */
@@ -1745,6 +1782,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ContextResponse"];
+                };
+            };
+        };
+    };
+    show_message_data_api_messages__message_id__show_data_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                message_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShowDataResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

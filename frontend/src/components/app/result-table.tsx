@@ -22,7 +22,13 @@ function cellText(value: unknown): string {
   return String(value);
 }
 
-export function ResultTable({ table }: { table: LiveTable }) {
+export function ResultTable({
+  table,
+  refreshing = false,
+}: {
+  table: LiveTable;
+  refreshing?: boolean;
+}) {
   const [page, setPage] = useState(0);
   const total = table.rows.length;
   const start = page * PAGE_SIZE;
@@ -45,7 +51,8 @@ export function ResultTable({ table }: { table: LiveTable }) {
             {table.question}
           </h2>
           <p className="mt-1 text-meta text-muted-foreground">
-            {table.rowCount} {table.rowCount === 1 ? "row" : "rows"}
+            {table.rowCount} {table.rowCount === 1 ? "row" : "rows"} ·{" "}
+            {refreshing ? "refreshing…" : "updated just now"}
           </p>
         </div>
         <div className="flex flex-col items-end">

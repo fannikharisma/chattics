@@ -7,12 +7,14 @@ import { AskBox } from "@/components/app/ask-box";
 import { EmptyState } from "@/components/app/empty-state";
 import { MessageThread } from "@/components/app/message-thread";
 import { ResultTable } from "@/components/app/result-table";
+import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { ApiError, apiFetch } from "@/lib/api";
 import type {
   AskAnswer,
   ChatMessage,
   LiveTable,
+  ShowData,
   ThreadMessage,
 } from "@/lib/types";
 
@@ -31,6 +33,8 @@ function toThread(message: ChatMessage): ThreadMessage {
     text: message.text ?? null,
     kpiName: message.kpi_name ?? null,
     verdict: message.verdict,
+    columns: message.columns ?? [],
+    rowCount: message.row_count ?? null,
   };
 }
 
@@ -44,6 +48,8 @@ function answerThread(answer: AskAnswer): ThreadMessage {
       text: answer.clarification ?? null,
       kpiName: null,
       verdict: null,
+      columns: [],
+      rowCount: null,
     };
   }
   if (answer.kind === "kpi") {
@@ -55,6 +61,8 @@ function answerThread(answer: AskAnswer): ThreadMessage {
       text: null,
       kpiName: answer.kpi_name ?? null,
       verdict: "kpi_matched",
+      columns: answer.columns ?? [],
+      rowCount: answer.row_count ?? null,
     };
   }
   return {
@@ -65,6 +73,8 @@ function answerThread(answer: AskAnswer): ThreadMessage {
     text: answer.assumption ?? null,
     kpiName: null,
     verdict: "no_answer",
+    columns: answer.columns ?? [],
+    rowCount: answer.row_count ?? null,
   };
 }
 
@@ -83,14 +93,29 @@ export function ConversationWorkspace({
     initialMessages.map(toThread),
   );
   const [table, setTable] = useState<LiveTable | null>(null);
+  const [loaded, setLoaded] = useState<string[]>([]);
+  const [busyTable, setBusyTable] = useState<string | null>(null);
+  const [tableError, setTableError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [failedQuestion, setFailedQuestion] = useState<string | null>(null);
+
+  function questionFor(messageId: string): string {
+    const index = messages.findIndex(
+      (message) => message.messageId === messageId,
+    );
+    for (let at = index - 1; at >= 0; at -= 1) {
+      const message = messages[at];
+      if (message.role === "user" && message.text) return message.text;
+    }
+    return "Your table";
+  }
 
   async function ask(question: string): Promise<boolean> {
     if (pending) return false;
     setPending(true);
     setError(null);
+    setTableError(null);
     setFailedQuestion(null);
     try {
       let activeId = id;
@@ -115,6 +140,8 @@ export function ConversationWorkspace({
           text: question,
           kpiName: null,
           verdict: null,
+          columns: [],
+          rowCount: null,
         },
         answerThread(answer),
       ]);
@@ -126,6 +153,11 @@ export function ConversationWorkspace({
           rows: answer.rows ?? [],
           rowCount: answer.row_count,
         });
+        setLoaded((ids) =>
+          ids.includes(answer.message_id)
+            ? ids
+            : [...ids, answer.message_id],
+        );
       }
       router.refresh();
       return true;
@@ -139,6 +171,36 @@ export function ConversationWorkspace({
       return false;
     } finally {
       setPending(false);
+    }
+  }
+
+  async function showData(messageId: string) {
+    if (busyTable) return;
+    setBusyTable(messageId);
+    setTableError(null);
+    try {
+      const data = await apiFetch<ShowData>(
+        `/messages/${messageId}/show-data`,
+        { method: "POST" },
+      );
+      setTable({
+        messageId,
+        question: questionFor(messageId),
+        columns: data.columns ?? [],
+        rows: data.rows ?? [],
+        rowCount: data.row_count ?? 0,
+      });
+      setLoaded((ids) =>
+        ids.includes(messageId) ? ids : [...ids, messageId],
+      );
+    } catch (caught) {
+      setTableError(
+        caught instanceof ApiError
+          ? caught.message
+          : "The table could not be shown. Please try again.",
+      );
+    } finally {
+      setBusyTable(null);
     }
   }
 
@@ -221,18 +283,56 @@ export function ConversationWorkspace({
         <MessageThread
           messages={messages}
           pending={pending}
-          onVerdict={(messageId, verdict) => void recordVerdict(messageId, verdict)}
+          openMessageId={table?.messageId ?? null}
+          loaded={loaded}
+          busyMessageId={busyTable}
+          onVerdict={(messageId, verdict) =>
+            void recordVerdict(messageId, verdict)
+          }
+          onShowData={(messageId) => void showData(messageId)}
         />
         <AskBox pending={pending} error={error} onAsk={ask} onRetry={retry} />
       </div>
 
-      <div className="min-w-0">
+      <div className="flex min-w-0 flex-col gap-2">
+        {tableError && (
+          <p
+            role="alert"
+            className="rounded-control bg-danger-bg px-3 py-2 text-sm text-destructive"
+          >
+            {tableError}
+          </p>
+        )}
         {table ? (
-          <ResultTable key={table.messageId} table={table} />
+          <>
+            <div className="flex justify-end">
+              <Button
+                variant="secondary"
+                disabled={busyTable !== null}
+                onClick={() => void showData(table.messageId)}
+              >
+                Refresh
+              </Button>
+            </div>
+            <ResultTable
+              key={table.messageId}
+              table={table}
+              refreshing={busyTable === table.messageId}
+            />
+          </>
+        ) : busyTable ? (
+          <Card>
+            <p
+              role="status"
+              className="p-5 text-base text-muted-foreground"
+            >
+              Running live…
+            </p>
+          </Card>
         ) : (
           <Card>
             <EmptyState title="No table open">
-              Ask a Question to see its table here.
+              Ask a Question, or press Show data on an earlier answer.
             </EmptyState>
           </Card>
         )}

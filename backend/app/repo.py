@@ -789,7 +789,7 @@ def add_query_log(
 #Start of Task 07-06
 CONVERSATION_PLACEHOLDER_TITLE = "New conversation"
 
-_TITLE_LENGTH = 80
+_TITLE_LENGTH = 60
 
 
 @dataclass(frozen=True, slots=True)

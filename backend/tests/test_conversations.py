@@ -1,5 +1,8 @@
 """Conversations and the Assumption verdict, through the HTTP seam."""
 
+import json
+from datetime import datetime
+
 from sqlalchemy import text
 
 from app.repo import CONVERSATION_PLACEHOLDER_TITLE
@@ -208,3 +211,114 @@ def test_platform_admin_asks_inside_the_selected_tenant(client, db, settings):
     assert response.status_code == 200
     assert log["tenant_id"] == seeded.tenant.id
     assert log["user_id"] == admin_id
+
+
+def test_conversation_list_is_ordered_by_recent_activity(client, db, settings):
+    seeded = seed_pipeline(db, settings)
+    token = signin_as(db, client, seeded.user.id)
+    second = client.post("/api/conversations", headers=auth(token)).json()["id"]
+    third = client.post("/api/conversations", headers=auth(token)).json()["id"]
+    db.execute(
+        text(
+            "update conversations set updated_at = now() - interval '2 days' "
+            "where id = :id"
+        ),
+        {"id": seeded.conversation.id},
+    )
+    db.execute(
+        text(
+            "update conversations set updated_at = now() - interval '1 day' "
+            "where id = :id"
+        ),
+        {"id": second},
+    )
+    db.commit()
+
+    listed = client.get("/api/conversations", headers=auth(token)).json()
+    assert [item["id"] for item in listed] == [
+        third,
+        second,
+        str(seeded.conversation.id),
+    ]
+
+    assert _ask(client, token, seeded.conversation.id).status_code == 200
+
+    listed = client.get("/api/conversations", headers=auth(token)).json()
+    assert listed[0]["id"] == str(seeded.conversation.id)
+
+
+def test_title_comes_from_the_first_question(client, db, settings):
+    seeded = seed_pipeline(db, settings)
+    token = signin_as(db, client, seeded.user.id)
+    question = "which vendors delivered late " + "and why " * 20
+
+    assert _ask(client, token, seeded.conversation.id, question).status_code == 200
+
+    title = client.get("/api/conversations", headers=auth(token)).json()[0]["title"]
+    assert title == question[:60]
+
+    assert (
+        _ask(client, token, seeded.conversation.id, "only the top 3").status_code
+        == 200
+    )
+
+    again = client.get("/api/conversations", headers=auth(token)).json()[0]["title"]
+    assert again == question[:60]
+
+
+def test_grouping_data_is_returned(client, db, settings):
+    seeded = seed_pipeline(db, settings)
+    token = signin_as(db, client, seeded.user.id)
+
+    item = client.get("/api/conversations", headers=auth(token)).json()[0]
+
+    parsed = datetime.fromisoformat(item["updated_at"])
+    assert parsed.tzinfo is not None
+
+
+def test_second_failure_reports_plainly_and_allows_retry(
+    client, db, settings, fake_connector
+):
+    seeded = seed_pipeline(db, settings)
+    token = signin_as(db, client, seeded.user.id)
+    fake_connector._fail_runs = 2
+
+    first = _ask(client, token, seeded.conversation.id)
+
+    assert first.status_code == 500
+    assert "select" not in first.text.lower()
+    assert (
+        db.execute(
+            text(
+                "select result from query_log where tenant_id = :tenant "
+                "order by created_at desc limit 1"
+            ),
+            {"tenant": seeded.tenant.id},
+        ).scalar_one()
+        == "failed"
+    )
+
+    second = _ask(client, token, seeded.conversation.id)
+
+    assert second.status_code == 200
+    assert second.json()["kind"] == "answer"
+
+
+def test_retry_does_not_repeat_on_validation_errors(
+    client, db, settings, fake_ai, fake_connector
+):
+    seeded = seed_pipeline(db, settings)
+    token = signin_as(db, client, seeded.user.id)
+    fake_ai.raw_answer = json.dumps(
+        {
+            "kind": "answer",
+            "query_text": "select * from payroll_secrets",
+            "assumption": "I used a table that is not allowed.",
+        }
+    )
+
+    response = _ask(client, token, seeded.conversation.id)
+
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "table_not_allowed"
+    assert fake_connector.runs == []

@@ -20,6 +20,11 @@ import type {
   ConversationSummary,
 } from "@/lib/types";
 
+import {
+  groupConversations,
+  type ConversationGroup,
+} from "@/lib/conversation-groups";
+
 const SIDEBAR_KEY = "chattics.sidebar";
 
 function initials(name: string): string {
@@ -53,6 +58,7 @@ export function AppShell({
   const [open, setOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState(false);
+  const [history, setHistory] = useState<ConversationGroup[] | null>(null);
 
   const isPlatformAdmin = identity.role === "platform_admin";
   // Tenants is the one Menu a Platform Admin can use without a selection.
@@ -79,6 +85,12 @@ export function AppShell({
           : window.matchMedia("(min-width: 1024px)").matches,
     );
   }, []);
+
+  useEffect(() => {
+    // The server's timezone is not the browser's, so group after mount only.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setHistory(groupConversations(conversations));
+  }, [conversations]);
 
   const handleSelected = useCallback(
     (name: string) => {
@@ -130,6 +142,27 @@ export function AppShell({
   const items = menus
     .map((label) => ({ label, href: menuHref(label) }))
     .filter((item): item is { label: string; href: string } => item.href !== null);
+
+  function historyLink(conversation: ConversationSummary) {
+    const href = `/conversations/${conversation.id}`;
+    const active = pathname === href;
+    return (
+      <li key={conversation.id}>
+        <Link
+          href={href}
+          aria-current={active ? "page" : undefined}
+          className={cn(
+            "flex min-h-11 items-center rounded-control px-3 text-sm transition-colors duration-150",
+            active
+              ? "bg-accent font-medium text-accent-foreground"
+              : "text-foreground hover:bg-muted",
+          )}
+        >
+          <span className="truncate">{conversation.title}</span>
+        </Link>
+      </li>
+    );
+  }
 
   return (
     <div className="flex min-h-dvh flex-col bg-background lg:flex-row">
@@ -229,28 +262,18 @@ export function AppShell({
               <p className="px-2 pb-2 pt-6 text-xs font-medium text-muted-foreground">
                 Conversations
               </p>
-              <ul className="space-y-1">
-                {conversations.map((conversation) => {
-                  const href = `/conversations/${conversation.id}`;
-                  const active = pathname === href;
-                  return (
-                    <li key={conversation.id}>
-                      <Link
-                        href={href}
-                        aria-current={active ? "page" : undefined}
-                        className={cn(
-                          "flex min-h-11 items-center rounded-control px-3 text-sm transition-colors duration-150",
-                          active
-                            ? "bg-accent font-medium text-accent-foreground"
-                            : "text-foreground hover:bg-muted",
-                        )}
-                      >
-                        <span className="truncate">{conversation.title}</span>
-                      </Link>
-                    </li>
-                  );
-                })}
-              </ul>
+              {history ? (
+                history.map((group) => (
+                  <div key={group.label} className="pt-2 first:pt-0">
+                    <p className="px-2 pb-1 text-xs font-medium text-muted-foreground">
+                      {group.label}
+                    </p>
+                    <ul className="space-y-1">{group.items.map(historyLink)}</ul>
+                  </div>
+                ))
+              ) : (
+                <ul className="space-y-1">{conversations.map(historyLink)}</ul>
+              )}
             </>
           )}
         </nav>

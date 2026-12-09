@@ -36,6 +36,8 @@ export type ThreadMessage = {
   text: string | null;
   kpiName: string | null;
   verdict: ChatMessage["verdict"];
+  columns: string[];
+  rowCount: number | null;
 };
 
 export type LiveTable = {
@@ -57,3 +59,5 @@ export type SemanticTableUpdate = components["schemas"]["SemanticTableUpdate"];
 export type KpiSummary = components["schemas"]["KpiSummaryResponse"];
 export type KpiDetail = components["schemas"]["KpiDetailResponse"];
 export type KpiWrite = components["schemas"]["KpiWriteRequest"];
+
+export type ShowData = components["schemas"]["ShowDataResponse"];
