@@ -882,6 +882,7 @@ def add_query_log(
     trimmed: bool,
     retry_note: str | None,
     checks: dict[str, str],
+    error_message: str | None = None,
 ) -> UUID:
     """The permanent record of one ask. The caller commits."""
     return session.execute(
@@ -890,12 +891,13 @@ def add_query_log(
             insert into query_log
                 (tenant_id, user_id, conversation_id, question, query_text,
                  query_template, period_days, kpi_id, assumption_text, verdict,
-                 result, row_count, duration_ms, trimmed, retry_note, checks)
+                 result, row_count, duration_ms, trimmed, retry_note, checks,
+                 error_message)
             values
                 (:tenant_id, :user_id, :conversation_id, :question, :query_text,
                  :query_template, :period_days, :kpi_id, :assumption_text,
                  :verdict, :result, :row_count, :duration_ms, :trimmed,
-                 :retry_note, cast(:checks as jsonb))
+                 :retry_note, cast(:checks as jsonb), :error_message)
             returning id
             """
         ),
@@ -916,9 +918,181 @@ def add_query_log(
             "trimmed": trimmed,
             "retry_note": retry_note,
             "checks": json.dumps(checks),
+            "error_message": error_message,
         },
     ).scalar_one()
 #End of Task 07-05
+
+#Start of Task 13-01
+@dataclass(frozen=True, slots=True)
+class QueryLogAsker:
+    """One person who asked at least once in this Tenant."""
+
+    id: UUID
+    name: str
+    role: str
+
+
+@dataclass(frozen=True, slots=True)
+class QueryLogListItem:
+    """One row of the Query Log table. Deliberately has no Query text."""
+
+    id: UUID
+    created_at: datetime
+    asked_by_id: UUID
+    asked_by_name: str
+    asked_by_role: str
+    question: str
+    verdict: str
+    result: str
+
+
+@dataclass(frozen=True, slots=True)
+class QueryLogPage:
+    items: list[QueryLogListItem]
+    total: int
+    askers: list[QueryLogAsker]
+
+
+def list_query_log(
+    session: Session,
+    tenant_id: UUID,
+    *,
+    search: str | None,
+    user_id: UUID | None,
+    verdict: str,
+    result: str,
+    limit: int,
+    offset: int,
+) -> QueryLogPage:
+    """One page of the Tenant's log, newest first, plus filter options.
+
+    ``count(*) over ()`` returns the filtered total with the page, so the list
+    is one query. The askers query is small and uses indexed columns.
+    """
+    conditions = ["q.tenant_id = :tenant_id"]
+    params: dict[str, Any] = {
+        "tenant_id": tenant_id,
+        "limit": limit,
+        "offset": offset,
+    }
+    search = search.strip() if search else None
+    if search:
+        conditions.append("q.question ilike :pattern")
+        params["pattern"] = f"%{search}%"
+    if user_id is not None:
+        conditions.append("q.user_id = :user_id")
+        params["user_id"] = user_id
+    if verdict != "all":
+        conditions.append("q.verdict = :verdict")
+        params["verdict"] = verdict
+    if result != "all":
+        conditions.append("q.result = :result")
+        params["result"] = result
+
+    rows = session.execute(
+        text(
+            """
+            select q.id, q.created_at, q.question, q.verdict, q.result,
+                   q.user_id as asked_by_id,
+                   u.full_name as asked_by_name, u.role as asked_by_role,
+                   count(*) over () as total
+            from query_log q
+            join users u on u.id = q.user_id
+            where """
+            + " and ".join(conditions)
+            + """
+            order by q.created_at desc, q.id desc
+            limit :limit offset :offset
+            """
+        ),
+        params,
+    ).mappings().all()
+
+    askers = session.execute(
+        text(
+            """
+            select u.id, u.full_name as name, u.role
+            from users u
+            where u.id in (
+                select distinct user_id from query_log
+                where tenant_id = :tenant_id
+            )
+            order by lower(u.full_name), u.id
+            """
+        ),
+        {"tenant_id": tenant_id},
+    ).mappings().all()
+
+    return QueryLogPage(
+        items=[
+            QueryLogListItem(
+                id=row["id"],
+                created_at=row["created_at"],
+                asked_by_id=row["asked_by_id"],
+                asked_by_name=row["asked_by_name"],
+                asked_by_role=row["asked_by_role"],
+                question=row["question"],
+                verdict=row["verdict"],
+                result=row["result"],
+            )
+            for row in rows
+        ],
+        total=int(rows[0]["total"]) if rows else 0,
+        askers=[QueryLogAsker(**dict(row)) for row in askers],
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class QueryLogDetail:
+    """One permanent entry with everything the audit panel needs."""
+
+    id: UUID
+    created_at: datetime
+    question: str
+    verdict: str
+    result: str
+    row_count: int | None
+    duration_ms: int | None
+    error_message: str | None
+    assumption_text: str | None
+    trimmed: bool
+    period_days: int | None
+    retry_note: str | None
+    query_text: str | None
+    checks: dict[str, str]
+    asker_id: UUID
+    asker_name: str
+    asker_email: str
+    asker_role: str
+    kpi_name: str | None
+
+
+def get_query_log_entry(
+    session: Session, tenant_id: UUID, entry_id: UUID
+) -> QueryLogDetail | None:
+    """One entry, or None when it is not in this Tenant."""
+    row = session.execute(
+        text(
+            """
+            select q.id, q.created_at, q.question, q.verdict, q.result,
+                   q.row_count, q.duration_ms, q.error_message,
+                   q.assumption_text, q.trimmed, q.period_days, q.retry_note,
+                   q.query_text, q.checks,
+                   u.id as asker_id, u.full_name as asker_name,
+                   u.email as asker_email, u.role as asker_role,
+                   k.name as kpi_name
+            from query_log q
+            join users u on u.id = q.user_id
+            left join kpis k
+              on k.tenant_id = q.tenant_id and k.id = q.kpi_id
+            where q.tenant_id = :tenant_id and q.id = :entry_id
+            """
+        ),
+        {"tenant_id": tenant_id, "entry_id": entry_id},
+    ).mappings().one_or_none()
+    return QueryLogDetail(**dict(row)) if row is not None else None
+#End of Task 13-01
 
 #Start of Task 07-06
 CONVERSATION_PLACEHOLDER_TITLE = "New conversation"

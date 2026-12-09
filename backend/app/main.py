@@ -15,6 +15,7 @@ from app.routers import (
     data_source,
     kpis,
     model_settings,
+    query_log,
     semantic,
     tenants,
     users,
@@ -24,6 +25,7 @@ app = FastAPI(title="Chattics API")
 
 register_error_handlers(app)
 app.include_router(auth.router)
+app.include_router(query_log.router)
 app.include_router(semantic.router)
 app.include_router(kpis.router)
 app.include_router(model_settings.router)

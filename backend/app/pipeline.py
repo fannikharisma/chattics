@@ -48,6 +48,9 @@ _MODEL_MESSAGE = "Choose and save an AI model before asking a Question."
 _QUERY_FAILED_MESSAGE = "The Query could not run. Try asking again in a moment."
 _KPI_MISMATCH_MESSAGE = "The Answer did not match a saved KPI. Please ask again."
 _RETRY_NOTE = "The first attempt failed, so the Query was run once more."
+_RETRY_FAILED_NOTE = (
+    "The first attempt failed and the automatic retry also failed."
+)
 _PREVIOUS_KIND = {
     "assumption": "table",
     "kpi_note": "kpi",
@@ -184,6 +187,7 @@ def answer_question(
         "duration_ms": None,
         "trimmed": False,
         "retry_note": None,
+        "error_message": None,
         "checks": {},
     }
 
@@ -251,6 +255,7 @@ def answer_question(
                 log["result"] = "succeeded_after_retry"
                 log["retry_note"] = _RETRY_NOTE
             except AppError:
+                log["retry_note"] = _RETRY_FAILED_NOTE
                 raise AppError(
                     "query_failed", _QUERY_FAILED_MESSAGE, 500
                 ) from None
@@ -306,7 +311,8 @@ def answer_question(
             row_count=len(result.rows),
             trimmed=trimmed,
         )
-    except AppError:
+    except AppError as exc:
+        log["error_message"] = exc.message
         add_query_log(
             session,
             tenant.id,
