@@ -3,7 +3,7 @@
 from typing import Literal, cast
 from uuid import UUID
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Response
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -20,10 +20,13 @@ from app.repo import (
     get_data_source,
     get_semantic_table_detail,
     get_semantic_table_names,
+    list_kpi_export_details,
     list_semantic_tables,
+    list_workbook_columns,
     replace_semantic_table,
     sync_semantic_tables,
 )
+from app.workbook import JOIN_SEPARATOR, build_workbook
 
 router = APIRouter(prefix="/api/semantic", tags=["semantic"])
 
@@ -167,6 +170,75 @@ def read_semantic_tables(
             tables=len(records),
             kpis=count_kpis(session, tenant.id),
         ),
+    )
+
+
+@router.get("/workbook")
+def download_workbook(
+    _identity: UserRecord = Depends(require_tenant_admin),
+    tenant: TenantRecord = Depends(get_tenant_context),
+    session: Session = Depends(get_session),
+) -> Response:
+    """Download the whole Semantic Layer as one six-sheet workbook."""
+    tables = list_semantic_tables(session, tenant.id)
+    columns = list_workbook_columns(session, tenant.id)
+    kpis = list_kpi_export_details(session, tenant.id)
+
+    rows: dict[str, list[tuple[object, ...]]] = {
+        "Tables": [
+            (table.name, table.meaning or "", table.grain or "")
+            for table in tables
+        ],
+        "Relationships": [
+            (
+                table.name,
+                JOIN_SEPARATOR.join(join.from_columns),
+                join.to_table,
+                JOIN_SEPARATOR.join(join.to_columns),
+            )
+            for table in tables
+            for join in table.joins
+        ],
+        "Columns": [
+            (column.table, column.column, column.meaning or "")
+            for column in columns
+        ],
+        "KPIs": [
+            (
+                kpi.name,
+                kpi.also_called or "",
+                kpi.description or "",
+                kpi.grain,
+                kpi.time_column,
+                kpi.formula,
+                kpi.default_period_days,
+                kpi.unit or "",
+            )
+            for kpi in kpis
+        ],
+        "KPI inputs": [
+            (kpi.name, item.label, item.source_type, item.source_name)
+            for kpi in kpis
+            for item in kpi.inputs
+        ],
+        "KPI rules": [
+            (kpi.name, rule)
+            for kpi in kpis
+            for rule in kpi.rules
+        ],
+    }
+
+    return Response(
+        content=build_workbook(rows),
+        media_type=(
+            "application/vnd.openxmlformats-officedocument"
+            ".spreadsheetml.sheet"
+        ),
+        headers={
+            "Content-Disposition": (
+                'attachment; filename="chattics-semantic-layer.xlsx"'
+            )
+        },
     )
 
 

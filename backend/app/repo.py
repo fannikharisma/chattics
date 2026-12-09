@@ -1759,3 +1759,132 @@ def delete_kpi(session: Session, tenant_id: UUID, kpi_id: UUID) -> bool:
     )
     return result.rowcount == 1
 #End of Task 09-03
+
+#Start of Task 11-02
+@dataclass(frozen=True, slots=True)
+class WorkbookColumnRecord:
+    """One column meaning as the workbook sees it."""
+
+    table: str
+    column: str
+    meaning: str | None
+
+
+def list_workbook_columns(
+    session: Session, tenant_id: UUID
+) -> list[WorkbookColumnRecord]:
+    """Every column meaning, ordered by table then column. Tenant filtered."""
+    rows = session.execute(
+        text(
+            """
+            select t.table_name, c.column_name, c.meaning
+            from sl_columns c
+            join sl_tables t
+              on t.tenant_id = c.tenant_id
+             and t.id = c.sl_table_id
+            where c.tenant_id = :tenant_id
+            order by lower(t.table_name), t.id, c.column_name
+            """
+        ),
+        {"tenant_id": tenant_id},
+    ).mappings()
+    return [
+        WorkbookColumnRecord(
+            table=row["table_name"],
+            column=row["column_name"],
+            meaning=row["meaning"],
+        )
+        for row in rows
+    ]
+
+
+def list_kpi_export_details(
+    session: Session, tenant_id: UUID
+) -> list[KpiDetailRecord]:
+    """Every KPI with inputs and rules, shaped for the workbook.
+
+    Three queries whatever the KPI count. ``source_name`` is the workbook
+    Source: ``table.column`` for a column input, the KPI name otherwise.
+    """
+    rows = session.execute(
+        text(
+            """
+            select id, name, also_called, description, grain, time_column,
+                   formula, default_period_days, unit
+            from kpis
+            where tenant_id = :tenant_id
+            order by lower(name)
+            """
+        ),
+        {"tenant_id": tenant_id},
+    ).mappings().all()
+
+    inputs: dict[UUID, list[KpiInputRecord]] = {}
+    for item in session.execute(
+        text(
+            """
+            select i.kpi_id, i.id, i.source_type, i.source_ref, i.label,
+                   coalesce(
+                       t.table_name || '.' || c.column_name,
+                       k.name,
+                       ''
+                   ) as source_name
+            from kpi_inputs i
+            left join sl_columns c
+              on i.source_type = 'column'
+             and c.tenant_id = i.tenant_id
+             and c.id = i.source_ref
+            left join sl_tables t
+              on t.tenant_id = c.tenant_id
+             and t.id = c.sl_table_id
+            left join kpis k
+              on i.source_type = 'kpi'
+             and k.tenant_id = i.tenant_id
+             and k.id = i.source_ref
+            where i.tenant_id = :tenant_id
+            order by i.created_at, i.id
+            """
+        ),
+        {"tenant_id": tenant_id},
+    ).mappings():
+        inputs.setdefault(item["kpi_id"], []).append(
+            KpiInputRecord(
+                id=item["id"],
+                source_type=item["source_type"],
+                source_ref=item["source_ref"],
+                label=item["label"],
+                source_name=item["source_name"],
+            )
+        )
+
+    rules: dict[UUID, list[str]] = {}
+    for item in session.execute(
+        text(
+            """
+            select kpi_id, rule
+            from kpi_rules
+            where tenant_id = :tenant_id
+            order by created_at, id
+            """
+        ),
+        {"tenant_id": tenant_id},
+    ).mappings():
+        rules.setdefault(item["kpi_id"], []).append(item["rule"])
+
+    return [
+        KpiDetailRecord(
+            id=row["id"],
+            name=row["name"],
+            also_called=row["also_called"],
+            description=row["description"],
+            grain=row["grain"],
+            time_column=row["time_column"],
+            formula=row["formula"],
+            default_period_days=row["default_period_days"],
+            unit=row["unit"],
+            inputs=tuple(inputs.get(row["id"], ())),
+            rules=tuple(rules.get(row["id"], ())),
+        )
+        for row in rows
+    ]
+#End of Task 11-02
