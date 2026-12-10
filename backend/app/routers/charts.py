@@ -11,7 +11,7 @@ from typing import Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel, Field, model_serializer
+from pydantic import BaseModel, Field
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -73,14 +73,6 @@ class ChartConfigPayload(BaseModel):
     slices: str | None = None
     slice_size: str | None = None
     number_mode: Literal["first", "total"] | None = None
-
-    @model_serializer
-    def _without_empty_fields(self) -> dict[str, str]:
-        return {
-            key: value
-            for key, value in self.__dict__.items()
-            if value is not None
-        }
 
 
 class ChartSummaryResponse(BaseModel):
@@ -297,7 +289,10 @@ def read_charts(
     ]
 
 
-@router.post("", response_model=ChartResponse, status_code=201)
+@router.post(
+    "", response_model=ChartResponse, status_code=201,
+    response_model_exclude_none=True,
+)
 def create_one_chart(
     body: ChartCreateRequest,
     identity: UserRecord = Depends(require_user),
@@ -347,7 +342,10 @@ def create_one_chart(
     return _detail(created)
 
 
-@router.get("/{chart_id}", response_model=ChartResponse)
+@router.get(
+    "/{chart_id}", response_model=ChartResponse,
+    response_model_exclude_none=True,
+)
 def read_one_chart(
     chart_id: UUID,
     identity: UserRecord = Depends(require_user),
@@ -361,7 +359,10 @@ def read_one_chart(
     return _detail(record)
 
 
-@router.get("/{chart_id}/data", response_model=ChartDataResponse)
+@router.get(
+    "/{chart_id}/data", response_model=ChartDataResponse,
+    response_model_exclude_none=True,
+)
 def read_chart_data(
     chart_id: UUID,
     identity: UserRecord = Depends(require_user),
@@ -393,7 +394,10 @@ def read_chart_data(
     )
 
 
-@router.put("/{chart_id}", response_model=ChartResponse)
+@router.put(
+    "/{chart_id}", response_model=ChartResponse,
+    response_model_exclude_none=True,
+)
 def update_one_chart(
     chart_id: UUID,
     body: ChartUpdateRequest,
@@ -480,7 +484,10 @@ def delete_one_chart(
     return ChartDeleteResponse(removed_from=list(removed_from))
 
 
-@router.post("/suggest", response_model=ChartSuggestionResponse)
+@router.post(
+    "/suggest", response_model=ChartSuggestionResponse,
+    response_model_exclude_none=True,
+)
 def suggest_chart(
     body: ChartSuggestionRequest,
     identity: UserRecord = Depends(require_user),

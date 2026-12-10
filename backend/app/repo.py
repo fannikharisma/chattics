@@ -3010,7 +3010,14 @@ def update_chart(
 def delete_chart(
     session: Session, tenant_id: UUID, chart_id: UUID, user_id: UUID
 ) -> bool:
-    """Delete one of the caller's Charts and its Dashboard items."""
+    """Delete one of the caller's Charts, closing gaps its items left."""
+    dashboards = session.execute(
+        text(
+            "select distinct dashboard_id from dashboard_items "
+            "where tenant_id = :tenant_id and chart_id = :chart_id"
+        ),
+        {"tenant_id": tenant_id, "chart_id": chart_id},
+    ).scalars().all()
     session.execute(
         text(
             "delete from dashboard_items "
@@ -3018,6 +3025,32 @@ def delete_chart(
         ),
         {"tenant_id": tenant_id, "chart_id": chart_id},
     )
+    for dashboard_id in dashboards:
+        session.execute(
+            text(
+                """
+                update dashboard_items i set position = ranked.position
+                from (
+                    select id,
+                           row_number() over (
+                               order by position, created_at, id
+                           ) - 1 as position
+                    from dashboard_items
+                    where tenant_id = :tenant_id
+                      and dashboard_id = :dashboard_id
+                ) ranked
+                where i.id = ranked.id
+                """
+            ),
+            {"tenant_id": tenant_id, "dashboard_id": dashboard_id},
+        )
+        session.execute(
+            text(
+                "update dashboards set updated_at = now() "
+                "where tenant_id = :tenant_id and id = :dashboard_id"
+            ),
+            {"tenant_id": tenant_id, "dashboard_id": dashboard_id},
+        )
     result = session.execute(
         text(
             """
@@ -3031,3 +3064,531 @@ def delete_chart(
     )
     return result.rowcount == 1
 #End of Task 15
+#Start of Task 16
+# Widths map to a 12-column grid: quarter=3, third=4, half=6, full=12.
+_DEFAULT_WIDTH = (
+    "case when c.chart_config->>'type' = 'single_number' "
+    "then 'quarter' else 'half' end"
+)
+
+
+@dataclass(frozen=True, slots=True)
+class DashboardSummary:
+    """One Dashboard tab: name, when it changed, and its Chart count."""
+
+    id: UUID
+    name: str
+    updated_at: datetime
+    chart_count: int
+
+
+@dataclass(frozen=True, slots=True)
+class DashboardItem:
+    """One Chart placed on a Dashboard, in display order."""
+
+    id: UUID
+    chart_id: UUID
+    chart_name: str
+    chart_type: str
+    dataset_name: str
+    width: str
+    position: int
+    period_days: int
+
+
+@dataclass(frozen=True, slots=True)
+class DashboardDetail:
+    """One private Dashboard with its ordered items."""
+
+    id: UUID
+    name: str
+    updated_at: datetime
+    items: tuple[DashboardItem, ...]
+
+
+def list_dashboards(
+    session: Session, tenant_id: UUID, user_id: UUID
+) -> list[DashboardSummary]:
+    """The caller's Dashboards, oldest first, each with its Chart count."""
+    rows = session.execute(
+        text(
+            """
+            select d.id, d.name, d.updated_at, count(i.id) as chart_count
+            from dashboards d
+            left join dashboard_items i
+              on i.dashboard_id = d.id and i.tenant_id = d.tenant_id
+            where d.tenant_id = :tenant_id and d.user_id = :user_id
+            group by d.id
+            order by d.created_at, d.id
+            """
+        ),
+        {"tenant_id": tenant_id, "user_id": user_id},
+    ).mappings().all()
+    return [
+        DashboardSummary(
+            id=row["id"],
+            name=row["name"],
+            updated_at=row["updated_at"],
+            chart_count=row["chart_count"],
+        )
+        for row in rows
+    ]
+
+
+def dashboard_name_taken(
+    session: Session,
+    tenant_id: UUID,
+    user_id: UUID,
+    name: str,
+    *,
+    exclude_id: UUID | None = None,
+) -> bool:
+    """Whether this User already has a Dashboard with this name, ignoring case."""
+    sql = (
+        "select 1 from dashboards "
+        "where tenant_id = :tenant_id and user_id = :user_id "
+        "and lower(name) = lower(:name)"
+    )
+    params: dict[str, object] = {
+        "tenant_id": tenant_id,
+        "user_id": user_id,
+        "name": name,
+    }
+    if exclude_id is not None:
+        sql += " and id <> :exclude_id"
+        params["exclude_id"] = exclude_id
+    return (
+        session.execute(text(sql + " limit 1"), params).scalar_one_or_none()
+        is not None
+    )
+
+
+def create_dashboard(
+    session: Session,
+    tenant_id: UUID,
+    *,
+    user_id: UUID,
+    name: str,
+) -> UUID | None:
+    """Insert one Dashboard, or None when this User already used the name."""
+    return session.execute(
+        text(
+            """
+            insert into dashboards (tenant_id, user_id, name)
+            values (:tenant_id, :user_id, :name)
+            on conflict (user_id, lower(name)) do nothing
+            returning id
+            """
+        ),
+        {"tenant_id": tenant_id, "user_id": user_id, "name": name},
+    ).scalar_one_or_none()
+
+
+def get_dashboard(
+    session: Session, tenant_id: UUID, dashboard_id: UUID, user_id: UUID
+) -> DashboardDetail | None:
+    """One of the caller's Dashboards with its items, or None."""
+    header = session.execute(
+        text(
+            """
+            select id, name, updated_at
+            from dashboards
+            where tenant_id = :tenant_id
+              and user_id = :user_id
+              and id = :dashboard_id
+            """
+        ),
+        {
+            "tenant_id": tenant_id,
+            "user_id": user_id,
+            "dashboard_id": dashboard_id,
+        },
+    ).mappings().one_or_none()
+    if header is None:
+        return None
+    rows = session.execute(
+        text(
+            """
+            select i.id, i.chart_id, c.name as chart_name,
+                   c.chart_config->>'type' as chart_type,
+                   ds.name as dataset_name, i.width, i.position,
+                   ds.period_days
+            from dashboard_items i
+            join charts c
+              on c.id = i.chart_id and c.tenant_id = i.tenant_id
+            join datasets ds
+              on ds.id = c.dataset_id and ds.tenant_id = c.tenant_id
+            where i.tenant_id = :tenant_id and i.dashboard_id = :dashboard_id
+            order by i.position, i.created_at, i.id
+            """
+        ),
+        {"tenant_id": tenant_id, "dashboard_id": dashboard_id},
+    ).mappings().all()
+    return DashboardDetail(
+        id=header["id"],
+        name=header["name"],
+        updated_at=header["updated_at"],
+        items=tuple(
+            DashboardItem(
+                id=row["id"],
+                chart_id=row["chart_id"],
+                chart_name=row["chart_name"],
+                chart_type=row["chart_type"],
+                dataset_name=row["dataset_name"],
+                width=row["width"],
+                position=row["position"],
+                period_days=row["period_days"],
+            )
+            for row in rows
+        ),
+    )
+
+
+def _touch_dashboard(
+    session: Session, tenant_id: UUID, dashboard_id: UUID, user_id: UUID
+) -> None:
+    session.execute(
+        text(
+            """
+            update dashboards set updated_at = now()
+            where tenant_id = :tenant_id
+              and user_id = :user_id
+              and id = :dashboard_id
+            """
+        ),
+        {
+            "tenant_id": tenant_id,
+            "user_id": user_id,
+            "dashboard_id": dashboard_id,
+        },
+    )
+
+
+def rename_dashboard(
+    session: Session,
+    tenant_id: UUID,
+    dashboard_id: UUID,
+    user_id: UUID,
+    name: str,
+) -> bool:
+    """Rename one of the caller's Dashboards. False means no matching row."""
+    result = session.execute(
+        text(
+            """
+            update dashboards
+            set name = :name, updated_at = now()
+            where tenant_id = :tenant_id
+              and user_id = :user_id
+              and id = :dashboard_id
+            """
+        ),
+        {
+            "tenant_id": tenant_id,
+            "user_id": user_id,
+            "dashboard_id": dashboard_id,
+            "name": name,
+        },
+    )
+    return result.rowcount == 1
+
+
+def delete_dashboard(
+    session: Session, tenant_id: UUID, dashboard_id: UUID, user_id: UUID
+) -> bool:
+    """Delete one Dashboard and its items; the Charts themselves remain."""
+    result = session.execute(
+        text(
+            """
+            delete from dashboards
+            where tenant_id = :tenant_id
+              and user_id = :user_id
+              and id = :dashboard_id
+            """
+        ),
+        {
+            "tenant_id": tenant_id,
+            "user_id": user_id,
+            "dashboard_id": dashboard_id,
+        },
+    )
+    return result.rowcount == 1
+
+
+def add_dashboard_item(
+    session: Session,
+    tenant_id: UUID,
+    dashboard_id: UUID,
+    user_id: UUID,
+    chart_id: UUID,
+) -> UUID | None:
+    """Append a Chart with its default width; None means it was already there."""
+    item_id = session.execute(
+        text(
+            """
+            insert into dashboard_items
+                (tenant_id, dashboard_id, chart_id, position, width)
+            select :tenant_id, :dashboard_id, c.id,
+                   coalesce(max(i.position) + 1, 0), """
+            + _DEFAULT_WIDTH
+            + """
+            from charts c
+            left join dashboard_items i
+              on i.dashboard_id = :dashboard_id and i.tenant_id = c.tenant_id
+            where c.tenant_id = :tenant_id
+              and c.user_id = :user_id
+              and c.id = :chart_id
+            group by c.id
+            on conflict (dashboard_id, chart_id) do nothing
+            returning id
+            """
+        ),
+        {
+            "tenant_id": tenant_id,
+            "dashboard_id": dashboard_id,
+            "user_id": user_id,
+            "chart_id": chart_id,
+        },
+    ).scalar_one_or_none()
+    if item_id is not None:
+        _touch_dashboard(session, tenant_id, dashboard_id, user_id)
+    return item_id
+
+
+def get_dashboard_item(
+    session: Session,
+    tenant_id: UUID,
+    dashboard_id: UUID,
+    item_id: UUID,
+    user_id: UUID,
+) -> tuple[UUID, str, int] | None:
+    """The item's Chart id, width and position, when it belongs to the caller."""
+    row = session.execute(
+        text(
+            """
+            select i.chart_id, i.width, i.position
+            from dashboard_items i
+            join dashboards d
+              on d.id = i.dashboard_id and d.tenant_id = i.tenant_id
+            where i.tenant_id = :tenant_id
+              and i.dashboard_id = :dashboard_id
+              and i.id = :item_id
+              and d.user_id = :user_id
+            """
+        ),
+        {
+            "tenant_id": tenant_id,
+            "dashboard_id": dashboard_id,
+            "item_id": item_id,
+            "user_id": user_id,
+        },
+    ).mappings().one_or_none()
+    if row is None:
+        return None
+    return row["chart_id"], row["width"], row["position"]
+
+
+def move_dashboard_item(
+    session: Session,
+    tenant_id: UUID,
+    dashboard_id: UUID,
+    user_id: UUID,
+    item_id: UUID,
+    position: int,
+) -> bool:
+    """Move an item to a clamped index, keeping positions contiguous."""
+    current = session.execute(
+        text(
+            """
+            select i.position, count(*) over () as total
+            from dashboard_items i
+            join dashboards d
+              on d.id = i.dashboard_id and d.tenant_id = i.tenant_id
+            where i.tenant_id = :tenant_id and i.dashboard_id = :dashboard_id
+              and i.id = :item_id and d.user_id = :user_id
+            """
+        ),
+        {
+            "tenant_id": tenant_id,
+            "dashboard_id": dashboard_id,
+            "item_id": item_id,
+            "user_id": user_id,
+        },
+    ).mappings().one_or_none()
+    if current is None:
+        return False
+    target = max(0, min(position, current["total"] - 1))
+    old = current["position"]
+    if target != old:
+        if target > old:
+            session.execute(
+                text(
+                    """
+                    update dashboard_items set position = position - 1
+                    where tenant_id = :tenant_id and dashboard_id = :dashboard_id
+                      and position > :old and position <= :target
+                    """
+                ),
+                {
+                    "tenant_id": tenant_id,
+                    "dashboard_id": dashboard_id,
+                    "old": old,
+                    "target": target,
+                },
+            )
+        else:
+            session.execute(
+                text(
+                    """
+                    update dashboard_items set position = position + 1
+                    where tenant_id = :tenant_id and dashboard_id = :dashboard_id
+                      and position >= :target and position < :old
+                    """
+                ),
+                {
+                    "tenant_id": tenant_id,
+                    "dashboard_id": dashboard_id,
+                    "old": old,
+                    "target": target,
+                },
+            )
+        session.execute(
+            text(
+                "update dashboard_items set position = :target "
+                "where tenant_id = :tenant_id and dashboard_id = :dashboard_id "
+                "and id = :item_id"
+            ),
+            {
+                "tenant_id": tenant_id,
+                "dashboard_id": dashboard_id,
+                "item_id": item_id,
+                "target": target,
+            },
+        )
+    _touch_dashboard(session, tenant_id, dashboard_id, user_id)
+    return True
+
+
+def resize_dashboard_item(
+    session: Session,
+    tenant_id: UUID,
+    dashboard_id: UUID,
+    user_id: UUID,
+    item_id: UUID,
+    width: str,
+) -> bool:
+    """Set an item's width; False when the caller does not own it."""
+    result = session.execute(
+        text(
+            """
+            update dashboard_items i set width = :width
+            from dashboards d
+            where i.dashboard_id = d.id and d.tenant_id = i.tenant_id
+              and i.tenant_id = :tenant_id and i.dashboard_id = :dashboard_id
+              and i.id = :item_id and d.user_id = :user_id
+            """
+        ),
+        {
+            "tenant_id": tenant_id,
+            "dashboard_id": dashboard_id,
+            "item_id": item_id,
+            "user_id": user_id,
+            "width": width,
+        },
+    )
+    if result.rowcount != 1:
+        return False
+    _touch_dashboard(session, tenant_id, dashboard_id, user_id)
+    return True
+
+
+def remove_dashboard_item(
+    session: Session,
+    tenant_id: UUID,
+    dashboard_id: UUID,
+    user_id: UUID,
+    item_id: UUID,
+) -> bool:
+    """Remove one item from a Dashboard, close the gap, and keep its Chart."""
+    result = session.execute(
+        text(
+            """
+            delete from dashboard_items i
+            using dashboards d
+            where i.dashboard_id = d.id and d.tenant_id = i.tenant_id
+              and i.tenant_id = :tenant_id and i.dashboard_id = :dashboard_id
+              and i.id = :item_id and d.user_id = :user_id
+            returning i.position
+            """
+        ),
+        {
+            "tenant_id": tenant_id,
+            "dashboard_id": dashboard_id,
+            "item_id": item_id,
+            "user_id": user_id,
+        },
+    ).scalar_one_or_none()
+    if result is None:
+        return False
+    session.execute(
+        text(
+            """
+            update dashboard_items set position = position - 1
+            where tenant_id = :tenant_id and dashboard_id = :dashboard_id
+              and position > :removed
+            """
+        ),
+        {
+            "tenant_id": tenant_id,
+            "dashboard_id": dashboard_id,
+            "removed": result,
+        },
+    )
+    _touch_dashboard(session, tenant_id, dashboard_id, user_id)
+    return True
+
+
+def apply_dashboard_layout(
+    session: Session,
+    tenant_id: UUID,
+    dashboard_id: UUID,
+    user_id: UUID,
+    layout: list[tuple[UUID, int, str]],
+) -> bool:
+    """Set every item's position and width in one statement, then touch the Dashboard."""
+    if not layout:
+        return True
+    session.execute(
+        text(
+            """
+            update dashboard_items i
+            set position = v.position, width = v.width
+            from dashboards d,
+                 (values """
+            + ", ".join(
+                f"(:item_{index}::uuid, :position_{index}::int, :width_{index})"
+                for index in range(len(layout))
+            )
+            + """) as v(item_id, position, width)
+            where i.dashboard_id = d.id and d.tenant_id = i.tenant_id
+              and i.tenant_id = :tenant_id and i.dashboard_id = :dashboard_id
+              and i.id = v.item_id and d.user_id = :user_id
+            """
+        ),
+        {
+            "tenant_id": tenant_id,
+            "dashboard_id": dashboard_id,
+            "user_id": user_id,
+            **{
+                key: value
+                for index, (item_id, position, width) in enumerate(layout)
+                for key, value in (
+                    (f"item_{index}", item_id),
+                    (f"position_{index}", position),
+                    (f"width_{index}", width),
+                )
+            },
+        },
+    )
+    _touch_dashboard(session, tenant_id, dashboard_id, user_id)
+    return True
+#End of Task 16

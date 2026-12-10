@@ -13,6 +13,7 @@ from app.routers import (
     charts,
     context,
     conversations,
+    dashboards,
     data_source,
     datasets,
     kpis,
@@ -36,6 +37,7 @@ app.include_router(context.router)
 app.include_router(conversations.router)
 app.include_router(datasets.router)
 app.include_router(charts.router)
+app.include_router(dashboards.router)
 app.include_router(tenants.router)
 app.include_router(users.router)
 
