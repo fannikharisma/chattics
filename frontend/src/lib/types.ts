@@ -78,6 +78,33 @@ export type DatasetSummary =
   components["schemas"]["DatasetSummaryResponse"];
 export type DatasetDetail = components["schemas"]["DatasetDetailResponse"];
 
+export type ChartSummary = {
+  id: string;
+  name: string;
+  dataset_id: string;
+  dataset_name: string;
+  type: "bar" | "line" | "pie" | "single_number";
+  dashboards: string[];
+};
+
+export type ChartDetail = ChartSummary & {
+  config: import("./charts").ChartConfig;
+};
+
+export type ChartData = {
+  columns: string[];
+  rows: unknown[][];
+  dataset_name: string;
+  period_days: number;
+  config: import("./charts").ChartConfig;
+};
+
+export type ChartSuggestion = {
+  type: ChartSummary["type"];
+  reason: string;
+  config: import("./charts").ChartConfig;
+};
+
 export type ShowData = components["schemas"]["ShowDataResponse"];
 
 export type QueryLogRow = components["schemas"]["QueryLogRowResponse"];
