@@ -207,7 +207,7 @@ export function DatasetLive({ datasetId }: { datasetId: string }) {
             </h2>
             <div className="flex flex-wrap gap-2">
               <Link
-                href={`/charts?dataset=${dataset.id}`}
+                href={`/charts/new?dataset=${dataset.id}`}
                 className={buttonClasses()}
               >
                 Make a chart
@@ -353,7 +353,7 @@ export function DatasetLive({ datasetId }: { datasetId: string }) {
                 {dataset.charts.map((chart) => (
                   <li key={chart.id}>
                     <Link
-                      href={`/charts?chart=${chart.id}`}
+                      href={`/charts/${chart.id}/edit`}
                       className="text-primary underline"
                     >
                       {chart.name}
