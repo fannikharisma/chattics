@@ -204,6 +204,14 @@ export function ConversationWorkspace({
     }
   }
 
+  async function saveDataset(messageId: string, name: string) {
+    await apiFetch<{ id: string }>("/datasets", {
+      method: "POST",
+      body: JSON.stringify({ message_id: messageId, name }),
+    });
+    router.refresh();
+  }
+
   async function recordVerdict(messageId: string, verdict: "yes" | "no") {
     setError(null);
     try {
@@ -318,6 +326,7 @@ export function ConversationWorkspace({
               key={table.messageId}
               table={table}
               refreshing={busyTable === table.messageId}
+              onSave={(name) => saveDataset(table.messageId, name)}
             />
           </>
         ) : busyTable ? (
