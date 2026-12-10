@@ -569,6 +569,122 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/dashboards": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Dashboards
+         * @description The caller's private Dashboards as tabs.
+         */
+        get: operations["read_dashboards_api_dashboards_get"];
+        put?: never;
+        /**
+         * Create One Dashboard
+         * @description Create one private Dashboard; names are unique per User.
+         */
+        post: operations["create_one_dashboard_api_dashboards_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/dashboards/{dashboard_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Dashboard
+         * @description One Dashboard with its ordered items; card data is fetched separately.
+         */
+        get: operations["read_dashboard_api_dashboards__dashboard_id__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete One Dashboard
+         * @description Delete one Dashboard and its items; the Charts remain.
+         */
+        delete: operations["delete_one_dashboard_api_dashboards__dashboard_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Rename One Dashboard
+         * @description Rename one Dashboard; the Charts are untouched.
+         */
+        patch: operations["rename_one_dashboard_api_dashboards__dashboard_id__patch"];
+        trace?: never;
+    };
+    "/api/dashboards/{dashboard_id}/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add One Item
+         * @description Append one of the caller's Charts with its default width.
+         */
+        post: operations["add_one_item_api_dashboards__dashboard_id__items_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/dashboards/{dashboard_id}/items/{item_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove One Item
+         * @description Remove an item from the Dashboard only; the Chart remains.
+         */
+        delete: operations["remove_one_item_api_dashboards__dashboard_id__items__item_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Update One Item
+         * @description Move or resize one item; positions stay unique and contiguous.
+         */
+        patch: operations["update_one_item_api_dashboards__dashboard_id__items__item_id__patch"];
+        trace?: never;
+    };
+    "/api/dashboards/{dashboard_id}/suggest-layout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Suggest Layout
+         * @description Propose an order and widths; nothing is applied until the client asks.
+         */
+        post: operations["suggest_layout_api_dashboards__dashboard_id__suggest_layout_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tenants/public": {
         parameters: {
             query?: never;
@@ -1031,6 +1147,94 @@ export interface components {
              */
             updated_at: string;
         };
+        /** DashboardCreateRequest */
+        DashboardCreateRequest: {
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+        };
+        /** DashboardDetailResponse */
+        DashboardDetailResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Items */
+            items: components["schemas"]["DashboardItemResponse"][];
+        };
+        /** DashboardItemAddRequest */
+        DashboardItemAddRequest: {
+            /**
+             * Chart Id
+             * Format: uuid
+             */
+            chart_id: string;
+        };
+        /** DashboardItemResponse */
+        DashboardItemResponse: {
+            /**
+             * Item Id
+             * Format: uuid
+             */
+            item_id: string;
+            /**
+             * Chart Id
+             * Format: uuid
+             */
+            chart_id: string;
+            /** Chart Name */
+            chart_name: string;
+            /** Chart Type */
+            chart_type: string;
+            /** Dataset Name */
+            dataset_name: string;
+            /** Width */
+            width: string;
+            /** Position */
+            position: number;
+        };
+        /** DashboardItemUpdateRequest */
+        DashboardItemUpdateRequest: {
+            /** Position */
+            position?: number | null;
+            /** Width */
+            width?: ("quarter" | "third" | "half" | "full") | null;
+        };
+        /** DashboardRenameRequest */
+        DashboardRenameRequest: {
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+        };
+        /** DashboardSummaryResponse */
+        DashboardSummaryResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Chart Count */
+            chart_count: number;
+        };
         /** DataSourceResponse */
         DataSourceResponse: {
             /** Engine */
@@ -1291,6 +1495,27 @@ export interface components {
             inputs?: components["schemas"]["KpiInputPayload"][];
             /** Rules */
             rules?: string[];
+        };
+        /** LayoutItemResponse */
+        LayoutItemResponse: {
+            /**
+             * Item Id
+             * Format: uuid
+             */
+            item_id: string;
+            /** Position */
+            position: number;
+            /** Width */
+            width: string;
+        };
+        /** LayoutSuggestionResponse */
+        LayoutSuggestionResponse: {
+            /** Explanation */
+            explanation: string;
+            /** Items */
+            items: components["schemas"]["LayoutItemResponse"][];
+            /** Fallback Used */
+            fallback_used: boolean;
         };
         /** MeResponse */
         MeResponse: {
@@ -3122,6 +3347,286 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ChartSuggestionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_dashboards_api_dashboards_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardSummaryResponse"][];
+                };
+            };
+        };
+    };
+    create_one_dashboard_api_dashboards_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DashboardCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardSummaryResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_dashboard_api_dashboards__dashboard_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dashboard_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardDetailResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_one_dashboard_api_dashboards__dashboard_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dashboard_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rename_one_dashboard_api_dashboards__dashboard_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dashboard_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DashboardRenameRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardSummaryResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_one_item_api_dashboards__dashboard_id__items_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dashboard_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DashboardItemAddRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardItemResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_one_item_api_dashboards__dashboard_id__items__item_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dashboard_id: string;
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_one_item_api_dashboards__dashboard_id__items__item_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dashboard_id: string;
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DashboardItemUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardItemResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    suggest_layout_api_dashboards__dashboard_id__suggest_layout_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dashboard_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LayoutSuggestionResponse"];
                 };
             };
             /** @description Validation Error */

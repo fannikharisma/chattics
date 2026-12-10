@@ -90,3 +90,10 @@ export type QueryLogRow = components["schemas"]["QueryLogRowResponse"];
 export type QueryLogAsker = components["schemas"]["AskerResponse"];
 export type QueryLogPage = components["schemas"]["QueryLogListResponse"];
 export type QueryLogDetail = components["schemas"]["QueryLogDetailResponse"];
+
+export type DashboardSummary =
+  components["schemas"]["DashboardSummaryResponse"];
+export type DashboardDetail = components["schemas"]["DashboardDetailResponse"];
+export type DashboardItem = components["schemas"]["DashboardItemResponse"];
+export type LayoutSuggestion =
+  components["schemas"]["LayoutSuggestionResponse"];
