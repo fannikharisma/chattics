@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 
 export function DatasetSearch({ initialSearch }: { initialSearch: string }) {
   const router = useRouter();
@@ -37,13 +38,16 @@ export function DatasetSearch({ initialSearch }: { initialSearch: string }) {
   }, [search, currentSearch, pathname, router]);
 
   return (
-    <Input
-      type="search"
-      aria-label="Search Datasets"
-      placeholder="Search Datasets"
-      value={search}
-      onChange={(event) => setSearch(event.target.value)}
-      className="w-full sm:max-w-[420px]"
-    />
+    <div className="w-full sm:max-w-[420px]">
+      <Label htmlFor="dataset-search">Search Datasets</Label>
+      <Input
+        id="dataset-search"
+        type="search"
+        placeholder="Name or Question"
+        value={search}
+        onChange={(event) => setSearch(event.target.value)}
+        className="mt-1.5"
+      />
+    </div>
   );
 }

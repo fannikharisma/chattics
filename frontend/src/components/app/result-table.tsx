@@ -1,7 +1,9 @@
 "use client";
 
-import type { FormEvent } from "react";
 import { useState } from "react";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useForm } from "react-hook-form";
+import { z } from "zod";
 
 import { EmptyState } from "@/components/app/empty-state";
 import { Button } from "@/components/ui/button";
@@ -29,6 +31,12 @@ import type { LiveTable } from "@/lib/types";
 
 const PAGE_SIZE = 50;
 
+const saveSchema = z.object({
+  name: z.string().trim().min(1, "Enter a name."),
+});
+
+type SaveValues = z.infer<typeof saveSchema>;
+
 function cellText(value: unknown): string {
   if (value === null || value === undefined) return "—";
   return String(value);
@@ -47,11 +55,14 @@ export function ResultTable({
 }) {
   const [page, setPage] = useState(0);
   const [saveOpen, setSaveOpen] = useState(false);
-  const [name, setName] = useState("");
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
-  const [nameError, setNameError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+  const form = useForm<SaveValues>({
+    resolver: zodResolver(saveSchema),
+    defaultValues: { name: "" },
+  });
+  const nameError = form.formState.errors.name?.message;
 
   const total = table.rows.length;
   const start = page * PAGE_SIZE;
@@ -59,32 +70,24 @@ export function ResultTable({
   const pageCount = Math.ceil(total / PAGE_SIZE);
 
   function openSave() {
-    setName("");
-    setNameError(null);
+    form.reset({ name: "" });
     setFormError(null);
     setSaveOpen(true);
   }
 
-  async function submitSave(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const trimmed = name.trim();
-    if (!trimmed) {
-      setNameError("Enter a name.");
-      return;
-    }
+  async function submitSave(values: SaveValues) {
     if (!onSave) return;
 
     setSaving(true);
-    setNameError(null);
     setFormError(null);
     try {
-      await onSave(trimmed);
+      await onSave(values.name);
       setSaved(true);
       setSaveOpen(false);
     } catch (error) {
       if (error instanceof ApiError) {
         const field = error.fields?.name;
-        if (field) setNameError(field);
+        if (field) form.setError("name", { message: field });
         else setFormError(error.message);
       } else {
         setFormError("Something went wrong. Please try again.");
@@ -195,21 +198,20 @@ export function ResultTable({
             </DialogDescription>
           </DialogHeader>
 
-          <form onSubmit={submitSave} noValidate>
+          <form onSubmit={form.handleSubmit(submitSave)} noValidate>
             <FormField
               id="dataset-name"
               label="Name"
-              error={nameError ?? undefined}
+              error={nameError}
             >
               <Input
                 id="dataset-name"
                 autoComplete="off"
-                value={name}
                 aria-invalid={Boolean(nameError)}
                 aria-describedby={
                   nameError ? "dataset-name-error" : undefined
                 }
-                onChange={(event) => setName(event.target.value)}
+                {...form.register("name")}
               />
             </FormField>
 

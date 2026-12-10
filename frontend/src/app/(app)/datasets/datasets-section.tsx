@@ -11,7 +11,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { serverFetch } from "@/lib/api.server";
-import { periodLabel, savedDate } from "@/lib/format";
+import { datasetUsedLabel, periodLabel, savedDate } from "@/lib/format";
 import type { DatasetSummary } from "@/lib/types";
 
 import { DatasetSearch } from "./dataset-search";
@@ -20,11 +20,6 @@ import type { DatasetSearchParams } from "./page";
 function first(value: string | string[] | undefined): string {
   if (Array.isArray(value)) return value[0] ?? "";
   return value ?? "";
-}
-
-function usedLabel(used: number): string {
-  if (used === 0) return "Not used yet";
-  return `Used in ${used} ${used === 1 ? "Chart" : "Charts"}`;
 }
 
 export async function DatasetsSection({
@@ -85,7 +80,9 @@ export async function DatasetsSection({
                     <span className="font-medium">{dataset.name}</span>
                   </TableCell>
                   <TableCell>{periodLabel(dataset.period_days)}</TableCell>
-                  <TableCell>{usedLabel(dataset.used_in)}</TableCell>
+                  <TableCell>
+                    {datasetUsedLabel(dataset.used_in)}
+                  </TableCell>
                   <TableCell className="whitespace-nowrap">
                     {savedDate(dataset.saved_at)}
                   </TableCell>

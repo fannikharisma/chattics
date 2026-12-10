@@ -77,7 +77,6 @@ export type WorkbookImportResult = {
 export type DatasetSummary =
   components["schemas"]["DatasetSummaryResponse"];
 export type DatasetDetail = components["schemas"]["DatasetDetailResponse"];
-export type DatasetChart = components["schemas"]["DatasetChartResponse"];
 
 export type ShowData = components["schemas"]["ShowDataResponse"];
 

@@ -19,7 +19,13 @@ export function savedDate(iso: string): string {
   return DAY_MONTH_YEAR.format(new Date(iso));
 }
 
+export function datasetUsedLabel(used: number): string {
+  if (used === 0) return "Not used yet";
+  return `Used in ${used} ${used === 1 ? "Chart" : "Charts"}`;
+}
+
 export function periodLabel(days: number): string {
+  if (days === 365) return "Last 12 months";
   if (days % 365 === 0) {
     const years = days / 365;
     return `Last ${years} ${years === 1 ? "year" : "years"}`;

@@ -1,9 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import type { FormEvent } from "react";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useForm } from "react-hook-form";
+import { z } from "zod";
 
 import { ResultTable } from "@/components/app/result-table";
 import {
@@ -27,13 +29,18 @@ import {
 import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
 import { ApiError, apiFetch } from "@/lib/api";
-import { periodLabel, savedDate } from "@/lib/format";
+import {
+  datasetUsedLabel,
+  periodLabel,
+  savedDate,
+} from "@/lib/format";
 import type { DatasetDetail, DatasetSummary } from "@/lib/types";
 
-function usedLabel(used: number): string {
-  if (used === 0) return "Not used yet";
-  return `Used in ${used} ${used === 1 ? "Chart" : "Charts"}`;
-}
+const renameSchema = z.object({
+  name: z.string().trim().min(1, "Enter a name."),
+});
+
+type RenameValues = z.infer<typeof renameSchema>;
 
 export function DatasetLive({ datasetId }: { datasetId: string }) {
   const router = useRouter();
@@ -43,12 +50,18 @@ export function DatasetLive({ datasetId }: { datasetId: string }) {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [renameOpen, setRenameOpen] = useState(false);
-  const [renameName, setRenameName] = useState("");
-  const [renameError, setRenameError] = useState<string | null>(null);
+  const [renameFormError, setRenameFormError] = useState<string | null>(
+    null,
+  );
   const [renaming, setRenaming] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const renameForm = useForm<RenameValues>({
+    resolver: zodResolver(renameSchema),
+    defaultValues: { name: "" },
+  });
+  const renameError = renameForm.formState.errors.name?.message;
 
   useEffect(() => {
     let cancelled = false;
@@ -90,26 +103,20 @@ export function DatasetLive({ datasetId }: { datasetId: string }) {
 
   function openRename() {
     if (!dataset) return;
-    setRenameName(dataset.name);
-    setRenameError(null);
+    renameForm.reset({ name: dataset.name });
+    setRenameFormError(null);
     setRenameOpen(true);
   }
 
-  async function submitRename(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const trimmed = renameName.trim();
-    if (!trimmed) {
-      setRenameError("Enter a name.");
-      return;
-    }
+  async function submitRename(values: RenameValues) {
     setRenaming(true);
-    setRenameError(null);
+    setRenameFormError(null);
     try {
       const updated = await apiFetch<DatasetSummary>(
         `/datasets/${datasetId}`,
         {
           method: "PATCH",
-          body: JSON.stringify({ name: trimmed }),
+          body: JSON.stringify({ name: values.name }),
         },
       );
       setDataset((current) =>
@@ -120,9 +127,11 @@ export function DatasetLive({ datasetId }: { datasetId: string }) {
       router.refresh();
     } catch (caught) {
       if (caught instanceof ApiError) {
-        setRenameError(caught.fields?.name ?? caught.message);
+        const field = caught.fields?.name;
+        if (field) renameForm.setError("name", { message: field });
+        else setRenameFormError(caught.message);
       } else {
-        setRenameError("That name could not be saved. Please try again.");
+        setRenameFormError("That name could not be saved. Please try again.");
       }
     } finally {
       setRenaming(false);
@@ -251,7 +260,7 @@ export function DatasetLive({ datasetId }: { datasetId: string }) {
             <dd>{savedDate(dataset.saved_at)}</dd>
             <dt className="text-muted-foreground">Used in</dt>
             <dd>
-              {usedLabel(dataset.used_in)}
+              {datasetUsedLabel(dataset.used_in)}
               {blocked && (
                 <ul className="mt-1 list-disc pl-5 text-meta text-muted-foreground">
                   {dataset.charts.map((chart) => (
@@ -289,23 +298,30 @@ export function DatasetLive({ datasetId }: { datasetId: string }) {
               Names are unique to you. An empty name is not allowed.
             </DialogDescription>
           </DialogHeader>
-          <form onSubmit={submitRename} noValidate>
+          <form
+            onSubmit={renameForm.handleSubmit(submitRename)}
+            noValidate
+          >
             <FormField
               id="rename-dataset"
               label="Name"
-              error={renameError ?? undefined}
+              error={renameError}
             >
               <Input
                 id="rename-dataset"
                 autoComplete="off"
-                value={renameName}
                 aria-invalid={Boolean(renameError)}
                 aria-describedby={
                   renameError ? "rename-dataset-error" : undefined
                 }
-                onChange={(event) => setRenameName(event.target.value)}
+                {...renameForm.register("name")}
               />
             </FormField>
+            {renameFormError && (
+              <p role="alert" className="mt-3 text-sm text-destructive">
+                {renameFormError}
+              </p>
+            )}
             <DialogFooter>
               <Button
                 variant="secondary"
