@@ -540,3 +540,43 @@ def test_dashboard_privacy(client, db, settings):
     assert client.post(
         f"/api/dashboards/{created['id']}/suggest-layout", headers=auth(other)
     ).status_code == 404
+
+
+def test_dashboard_is_invisible_to_another_tenant(client, db, settings):
+    _, token, dataset = _seeded(client, db, settings)
+    created = _dashboard(client, token)
+    item = _add(client, token, created["id"], None, "Bars", "bar", dataset["id"])
+    other = seed_pipeline(db, settings, name="Contoso Foods")
+    other_token = signin_as(db, client, other.user.id)
+
+    listed = client.get("/api/dashboards", headers=auth(other_token))
+    assert listed.status_code == 200
+    assert listed.json() == []
+    assert client.get(
+        f"/api/dashboards/{created['id']}", headers=auth(other_token)
+    ).status_code == 404
+    assert client.patch(
+        f"/api/dashboards/{created['id']}",
+        json={"name": "Stolen"},
+        headers=auth(other_token),
+    ).status_code == 404
+    assert client.delete(
+        f"/api/dashboards/{created['id']}", headers=auth(other_token)
+    ).status_code == 404
+    assert client.post(
+        f"/api/dashboards/{created['id']}/items",
+        json={"chart_id": item["chart_id"]},
+        headers=auth(other_token),
+    ).status_code == 404
+    assert client.patch(
+        f"/api/dashboards/{created['id']}/items/{item['item_id']}",
+        json={"width": "full"},
+        headers=auth(other_token),
+    ).status_code == 404
+    assert client.post(
+        f"/api/dashboards/{created['id']}/suggest-layout",
+        headers=auth(other_token),
+    ).status_code == 404
+    assert client.get(
+        f"/api/dashboards/{created['id']}", headers=auth(token)
+    ).status_code == 200

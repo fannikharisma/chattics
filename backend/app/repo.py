@@ -3354,39 +3354,6 @@ def add_dashboard_item(
     return item_id
 
 
-def get_dashboard_item(
-    session: Session,
-    tenant_id: UUID,
-    dashboard_id: UUID,
-    item_id: UUID,
-    user_id: UUID,
-) -> tuple[UUID, str, int] | None:
-    """The item's Chart id, width and position, when it belongs to the caller."""
-    row = session.execute(
-        text(
-            """
-            select i.chart_id, i.width, i.position
-            from dashboard_items i
-            join dashboards d
-              on d.id = i.dashboard_id and d.tenant_id = i.tenant_id
-            where i.tenant_id = :tenant_id
-              and i.dashboard_id = :dashboard_id
-              and i.id = :item_id
-              and d.user_id = :user_id
-            """
-        ),
-        {
-            "tenant_id": tenant_id,
-            "dashboard_id": dashboard_id,
-            "item_id": item_id,
-            "user_id": user_id,
-        },
-    ).mappings().one_or_none()
-    if row is None:
-        return None
-    return row["chart_id"], row["width"], row["position"]
-
-
 def move_dashboard_item(
     session: Session,
     tenant_id: UUID,
@@ -3547,48 +3514,4 @@ def remove_dashboard_item(
     return True
 
 
-def apply_dashboard_layout(
-    session: Session,
-    tenant_id: UUID,
-    dashboard_id: UUID,
-    user_id: UUID,
-    layout: list[tuple[UUID, int, str]],
-) -> bool:
-    """Set every item's position and width in one statement, then touch the Dashboard."""
-    if not layout:
-        return True
-    session.execute(
-        text(
-            """
-            update dashboard_items i
-            set position = v.position, width = v.width
-            from dashboards d,
-                 (values """
-            + ", ".join(
-                f"(:item_{index}::uuid, :position_{index}::int, :width_{index})"
-                for index in range(len(layout))
-            )
-            + """) as v(item_id, position, width)
-            where i.dashboard_id = d.id and d.tenant_id = i.tenant_id
-              and i.tenant_id = :tenant_id and i.dashboard_id = :dashboard_id
-              and i.id = v.item_id and d.user_id = :user_id
-            """
-        ),
-        {
-            "tenant_id": tenant_id,
-            "dashboard_id": dashboard_id,
-            "user_id": user_id,
-            **{
-                key: value
-                for index, (item_id, position, width) in enumerate(layout)
-                for key, value in (
-                    (f"item_{index}", item_id),
-                    (f"position_{index}", position),
-                    (f"width_{index}", width),
-                )
-            },
-        },
-    )
-    _touch_dashboard(session, tenant_id, dashboard_id, user_id)
-    return True
 #End of Task 16

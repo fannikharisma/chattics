@@ -23,6 +23,11 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { ApiError, apiFetch } from "@/lib/api";
+import {
+  CHART_SPAN,
+  KPI_SPAN,
+  type DashboardWidth,
+} from "@/lib/dashboard-layout";
 import { savedDate } from "@/lib/format";
 import type {
   ChartSummary,
@@ -35,19 +40,6 @@ import { cn } from "@/lib/utils";
 
 import { DashboardCard } from "./dashboard-card";
 import { DashboardNameDialog } from "./dashboard-name-dialog";
-
-const KPI_SPAN: Record<string, string> = {
-  quarter: "col-span-6 md:col-span-3",
-  third: "col-span-6 md:col-span-4",
-  half: "col-span-6 md:col-span-6",
-  full: "col-span-6 md:col-span-12",
-};
-const CHART_SPAN: Record<string, string> = {
-  quarter: "col-span-12 md:col-span-3",
-  third: "col-span-12 md:col-span-4",
-  half: "col-span-12 md:col-span-6",
-  full: "col-span-12 md:col-span-12",
-};
 
 export function DashboardsWorkspace({
   dashboards,
@@ -385,8 +377,8 @@ export function DashboardsWorkspace({
                   key={item.item_id}
                   className={
                     item.chart_type === "single_number"
-                      ? KPI_SPAN[item.width] ?? "col-span-6 md:col-span-6"
-                      : CHART_SPAN[item.width] ?? "col-span-12 md:col-span-6"
+                      ? KPI_SPAN[item.width as DashboardWidth] ?? "col-span-6 md:col-span-6"
+                      : CHART_SPAN[item.width as DashboardWidth] ?? "col-span-12 md:col-span-6"
                   }
                 >
                   <DashboardCard

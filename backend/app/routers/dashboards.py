@@ -48,8 +48,6 @@ _ITEM_NOT_FOUND = "This Chart is not on this Dashboard."
 _NAME_REQUIRED = "Enter a name for this Dashboard."
 _NAME_TAKEN = "You already have a Dashboard with this name. Choose another name."
 _ALREADY_ADDED = "This Chart is already on this Dashboard."
-_WIDTHS = ("quarter", "third", "half", "full")
-
 Width = Literal["quarter", "third", "half", "full"]
 
 
@@ -133,6 +131,15 @@ def _item(record: DashboardItem) -> DashboardItemResponse:
         dataset_name=record.dataset_name,
         width=record.width,
         position=record.position,
+    )
+
+
+def _summary_detail(record: DashboardDetail) -> DashboardSummaryResponse:
+    return DashboardSummaryResponse(
+        id=record.id,
+        name=record.name,
+        updated_at=record.updated_at,
+        chart_count=len(record.items),
     )
 
 
@@ -229,12 +236,7 @@ def create_one_dashboard(
     record = get_dashboard(session, tenant.id, dashboard_id, identity.id)
     if record is None:  # cannot happen after a successful insert
         raise AppError("not_found", _NOT_FOUND, 404)
-    return DashboardSummaryResponse(
-        id=record.id,
-        name=record.name,
-        updated_at=record.updated_at,
-        chart_count=len(record.items),
-    )
+    return _summary_detail(record)
 
 
 @router.get("/{dashboard_id}", response_model=DashboardDetailResponse)
@@ -284,12 +286,7 @@ def rename_one_dashboard(
             "dashboard_name_taken", _NAME_TAKEN, 409, {"name": _NAME_TAKEN}
         ) from None
     record = _require(session, tenant, dashboard_id, identity.id)
-    return DashboardSummaryResponse(
-        id=record.id,
-        name=record.name,
-        updated_at=record.updated_at,
-        chart_count=len(record.items),
-    )
+    return _summary_detail(record)
 
 
 @router.delete("/{dashboard_id}", status_code=204)

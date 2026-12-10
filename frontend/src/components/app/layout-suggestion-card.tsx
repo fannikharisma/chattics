@@ -1,13 +1,7 @@
 import { Button } from "@/components/ui/button";
+import { WIREFRAME_SPAN, type DashboardWidth } from "@/lib/dashboard-layout";
 import type { LayoutSuggestion } from "@/lib/types";
 import { cn } from "@/lib/utils";
-
-const SPAN: Record<string, string> = {
-  quarter: "col-span-3",
-  third: "col-span-4",
-  half: "col-span-6",
-  full: "col-span-12",
-};
 
 export function LayoutSuggestionCard({
   suggestion,
@@ -41,7 +35,7 @@ export function LayoutSuggestionCard({
             key={item.item_id}
             className={cn(
               "h-6 rounded-sm border border-border bg-card",
-              SPAN[item.width] ?? "col-span-6",
+              WIREFRAME_SPAN[item.width as DashboardWidth] ?? "col-span-6",
             )}
           />
         ))}

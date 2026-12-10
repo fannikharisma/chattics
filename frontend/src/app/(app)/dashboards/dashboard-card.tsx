@@ -13,17 +13,13 @@ import {
   singleNumberValue,
   toEChartsOption,
 } from "@/lib/charts";
+import {
+  DASHBOARD_WIDTHS,
+  WIDTH_LABEL,
+  type DashboardWidth,
+} from "@/lib/dashboard-layout";
 import { periodLabel } from "@/lib/format";
 import type { ChartData, DashboardItem } from "@/lib/types";
-
-const WIDTHS = ["quarter", "third", "half", "full"] as const;
-
-const WIDTH_LABEL: Record<string, string> = {
-  quarter: "Quarter",
-  third: "Third",
-  half: "Half",
-  full: "Full",
-};
 
 export function DashboardCard({
   item,
@@ -115,14 +111,14 @@ export function DashboardCard({
       <label className="text-meta text-muted-foreground">
         Width
         <NativeSelect
-          className="mt-1 h-9 w-32"
+          className="mt-1 h-11 w-32"
           value={item.width}
           disabled={busy}
           onChange={(event) => onResize(event.target.value)}
         >
-          {WIDTHS.map((width) => (
+          {DASHBOARD_WIDTHS.map((width) => (
             <option key={width} value={width}>
-              {WIDTH_LABEL[width]}
+              {WIDTH_LABEL[width as DashboardWidth]}
             </option>
           ))}
         </NativeSelect>
