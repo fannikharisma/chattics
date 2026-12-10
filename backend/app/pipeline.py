@@ -18,7 +18,6 @@ from app.ai import AI, ChartSuggestion, ModelTarget
 from app.briefing import (
     BriefingSettings,
     ConversationBrief,
-    SemanticLayer,
     TenantContext,
     build_briefing,
     kpi_default_period_days,
@@ -40,7 +39,9 @@ from app.repo import (
     get_model_settings,
     get_tenant_settings,
     list_kpis,
+    load_semantic_layer,
     record_conversation_activity,
+    sync_semantic_tables,
 )
 
 _DATA_SOURCE_MESSAGE = "Connect a Data Source before asking a Question."
@@ -157,12 +158,13 @@ def answer_question(
     settings = get_tenant_settings(session, tenant.id)
     maximum = settings.maximum_period_days
     kpis = list_kpis(session, tenant.id)
+    sync_semantic_tables(session, tenant.id, data_source.last_structure)
     briefing = build_briefing(
         TenantContext(id=tenant.id, maximum_period_days=maximum),
         _conversation_brief(session, tenant, conversation),
         question,
         connector,
-        SemanticLayer(),
+        load_semantic_layer(session, tenant.id),
         kpis,
         BriefingSettings(today=today),
     )

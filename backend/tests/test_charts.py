@@ -472,14 +472,19 @@ def test_semantic_layer_edit_does_not_change_a_saved_chart(
         text(
             "insert into sl_tables (tenant_id, table_name, meaning, grain, status) "
             "values (:tenant, 'fact_monthly_po', 'Old meaning', 'month', "
-            "'described') returning id"
+            "'described') "
+            "on conflict (tenant_id, table_name) do update "
+            "set meaning = excluded.meaning, grain = excluded.grain returning id"
         ),
         {"tenant": seeded.tenant.id},
     ).scalar_one()
     db.execute(
         text(
-            "insert into sl_columns (tenant_id, sl_table_id, column_name, meaning) "
-            "values (:tenant, :table, 'po_units', 'Changed meaning')"
+            "insert into sl_columns "
+            "(tenant_id, sl_table_id, column_name, meaning) "
+            "values (:tenant, :table, 'po_units', 'Changed meaning') "
+            "on conflict (sl_table_id, column_name) do update "
+            "set meaning = excluded.meaning"
         ),
         {"tenant": seeded.tenant.id, "table": table_id},
     )

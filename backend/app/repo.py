@@ -1462,6 +1462,77 @@ def _meaning_is_set(value: str | None) -> bool:
     return bool((value or "").strip())
 
 
+def _text_or_none(value: str | None) -> str | None:
+    """A blank meaning is no meaning."""
+    return value if _meaning_is_set(value) else None
+
+
+def load_semantic_layer(session: Session, tenant_id: UUID) -> "SemanticLayer":
+    """The Tenant's Semantic Layer, shaped for the briefing.
+
+    Two queries whatever the table count. Undescribed tables are included with
+    no meaning: the AI should still know the table and its columns exist.
+    """
+    from app.briefing import (
+        SemanticColumn,
+        SemanticJoin,
+        SemanticLayer,
+        SemanticTable,
+    )
+
+    grouped: dict[UUID, dict[str, Any]] = {}
+    for row in session.execute(
+        text(
+            """
+            select t.id, t.table_name, t.meaning, t.grain,
+                   c.column_name, c.meaning as column_meaning
+            from sl_tables t
+            left join sl_columns c
+              on c.sl_table_id = t.id and c.tenant_id = t.tenant_id
+            where t.tenant_id = :tenant_id
+            order by lower(t.table_name), t.id, c.column_name
+            """
+        ),
+        {"tenant_id": tenant_id},
+    ).mappings():
+        table = grouped.setdefault(
+            row["id"],
+            {
+                "name": row["table_name"],
+                "meaning": _text_or_none(row["meaning"]),
+                "grain": _text_or_none(row["grain"]),
+                "columns": [],
+            },
+        )
+        if row["column_name"] is not None:
+            table["columns"].append(
+                SemanticColumn(
+                    row["column_name"], _text_or_none(row["column_meaning"])
+                )
+            )
+
+    joins = _semantic_joins_by_table(session, tenant_id)
+    return SemanticLayer(
+        tuple(
+            SemanticTable(
+                name=table["name"],
+                meaning=table["meaning"],
+                grain=table["grain"],
+                columns=tuple(table["columns"]),
+                joins=tuple(
+                    SemanticJoin(
+                        from_columns=join.from_columns,
+                        to_table=join.to_table,
+                        to_columns=join.to_columns,
+                    )
+                    for join in joins.get(table["name"], ())
+                ),
+            )
+            for table in grouped.values()
+        )
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class SemanticColumnRecord:
     id: UUID
