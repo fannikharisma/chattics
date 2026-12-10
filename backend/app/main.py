@@ -13,6 +13,7 @@ from app.routers import (
     context,
     conversations,
     data_source,
+    datasets,
     kpis,
     model_settings,
     query_log,
@@ -32,6 +33,7 @@ app.include_router(model_settings.router)
 app.include_router(data_source.router)
 app.include_router(context.router)
 app.include_router(conversations.router)
+app.include_router(datasets.router)
 app.include_router(tenants.router)
 app.include_router(users.router)
 

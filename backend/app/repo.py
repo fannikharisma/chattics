@@ -2465,3 +2465,101 @@ def apply_workbook(
         {"tenant_id": tenant_id},
     )
 #End of Task 11-03
+
+#Start of Task 14-01
+@dataclass(frozen=True, slots=True)
+class DatasetSource:
+    """The Query Log values a saved Result Table contributes to a Dataset."""
+
+    question: str
+    query_template: str
+    period_days: int
+    query_text: str
+
+
+@dataclass(frozen=True, slots=True)
+class DatasetCreated:
+    """One new Dataset row, shaped for the API response."""
+
+    id: UUID
+    name: str
+    question: str
+    period_days: int
+    created_at: datetime
+
+
+def get_saveable_result(
+    session: Session, tenant_id: UUID, message_id: UUID, user_id: UUID
+) -> DatasetSource | None:
+    """The Query Log row behind one of the caller's answers, if saveable.
+
+    Tenant and owner filters are in the SQL. Clarifications, failed Questions
+    and messages without a reusable template are not saveable.
+    """
+    row = session.execute(
+        text(
+            """
+            select q.question, q.query_template, q.period_days, q.query_text
+            from messages m
+            join conversations c
+              on c.id = m.conversation_id and c.tenant_id = m.tenant_id
+            join query_log q
+              on q.id = m.query_log_id and q.tenant_id = m.tenant_id
+            where m.tenant_id = :tenant_id
+              and m.id = :message_id
+              and c.user_id = :user_id
+              and m.kind in ('assumption', 'kpi_note')
+              and q.query_template is not null
+              and q.period_days is not null
+              and q.query_text is not null
+            """
+        ),
+        {"tenant_id": tenant_id, "message_id": message_id, "user_id": user_id},
+    ).mappings().one_or_none()
+    return DatasetSource(**dict(row)) if row is not None else None
+
+
+def create_dataset(
+    session: Session,
+    tenant_id: UUID,
+    *,
+    user_id: UUID,
+    name: str,
+    question: str,
+    query_template: str,
+    period_days: int,
+    query_text: str,
+    source_message_id: UUID,
+) -> DatasetCreated | None:
+    """Insert one Dataset, or None when this User already used the name.
+
+    The existing case-insensitive unique index decides the race atomically.
+    The caller commits.
+    """
+    row = session.execute(
+        text(
+            """
+            insert into datasets
+                (tenant_id, user_id, name, question, query_template,
+                 period_days, query_text, source_message_id)
+            values
+                (:tenant_id, :user_id, :name, :question, :query_template,
+                 :period_days, :query_text, :source_message_id)
+            on conflict (user_id, lower(name)) do nothing
+            returning id, name, question, period_days, created_at
+            """
+        ),
+        {
+            "tenant_id": tenant_id,
+            "user_id": user_id,
+            "name": name,
+            "question": question,
+            "query_template": query_template,
+            "period_days": period_days,
+            "query_text": query_text,
+            "source_message_id": source_message_id,
+        },
+    ).mappings().one_or_none()
+    return DatasetCreated(**dict(row)) if row is not None else None
+#End of Task 14-01
+

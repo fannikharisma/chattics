@@ -488,8 +488,12 @@ def test_delete_unused_kpi_succeeds(client, db):
     dataset_id = db.execute(
         text(
             """
-            insert into datasets (tenant_id, user_id, name, query_text)
-            values (:tenant_id, :user_id, 'Saved result', 'select 1')
+            insert into datasets
+                (tenant_id, user_id, name, question, query_template,
+                 period_days, query_text)
+            values
+                (:tenant_id, :user_id, 'Saved result', 'Saved result',
+                 'select 1', 90, 'select 1')
             returning id
             """
         ),
