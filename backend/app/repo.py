@@ -2563,3 +2563,228 @@ def create_dataset(
     return DatasetCreated(**dict(row)) if row is not None else None
 #End of Task 14-01
 
+#Start of Task 14-02
+@dataclass(frozen=True, slots=True)
+class DatasetSummary:
+    """One row of the Datasets list."""
+
+    id: UUID
+    name: str
+    question: str
+    period_days: int
+    created_at: datetime
+    used_in: int
+    chart_names: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class DatasetChartUsage:
+    """One Chart that uses a Dataset and the Dashboards it is on."""
+
+    id: UUID
+    name: str
+    dashboards: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class DatasetDetail:
+    """One Dataset with its template and where it is used."""
+
+    id: UUID
+    name: str
+    question: str
+    period_days: int
+    created_at: datetime
+    query_template: str
+    charts: tuple[DatasetChartUsage, ...]
+
+
+def list_datasets(
+    session: Session, tenant_id: UUID, user_id: UUID, search: str | None
+) -> list[DatasetSummary]:
+    """The caller's Datasets, newest first, with their Chart names."""
+    search = search.strip() if search else None
+    conditions = ["d.tenant_id = :tenant_id", "d.user_id = :user_id"]
+    params: dict[str, Any] = {"tenant_id": tenant_id, "user_id": user_id}
+    if search:
+        conditions.append("(d.name ilike :pattern or d.question ilike :pattern)")
+        params["pattern"] = f"%{search}%"
+
+    rows = session.execute(
+        text(
+            """
+            select d.id, d.name, d.question, d.period_days, d.created_at,
+                   count(c.id) as used_in,
+                   coalesce(
+                       array_agg(c.name order by lower(c.name), c.id)
+                           filter (where c.id is not null),
+                       '{}'
+                   ) as chart_names
+            from datasets d
+            left join charts c
+              on c.dataset_id = d.id and c.tenant_id = d.tenant_id
+            where """
+            + " and ".join(conditions)
+            + """
+            group by d.id
+            order by d.created_at desc, d.id desc
+            """
+        ),
+        params,
+    ).mappings().all()
+    return [
+        DatasetSummary(
+            id=row["id"],
+            name=row["name"],
+            question=row["question"],
+            period_days=row["period_days"],
+            created_at=row["created_at"],
+            used_in=row["used_in"],
+            chart_names=tuple(row["chart_names"]),
+        )
+        for row in rows
+    ]
+
+
+def _dataset_charts(
+    session: Session, tenant_id: UUID, dataset_id: UUID
+) -> tuple[DatasetChartUsage, ...]:
+    rows = session.execute(
+        text(
+            """
+            select c.id, c.name,
+                   coalesce(
+                       array_agg(d.name order by lower(d.name), d.id)
+                           filter (where d.id is not null),
+                       '{}'
+                   ) as dashboards
+            from charts c
+            left join dashboard_items di
+              on di.chart_id = c.id and di.tenant_id = c.tenant_id
+            left join dashboards d
+              on d.id = di.dashboard_id and d.tenant_id = di.tenant_id
+            where c.tenant_id = :tenant_id and c.dataset_id = :dataset_id
+            group by c.id, c.name
+            order by lower(c.name), c.id
+            """
+        ),
+        {"tenant_id": tenant_id, "dataset_id": dataset_id},
+    ).mappings().all()
+    return tuple(
+        DatasetChartUsage(
+            id=row["id"], name=row["name"], dashboards=tuple(row["dashboards"])
+        )
+        for row in rows
+    )
+
+
+def get_dataset_detail(
+    session: Session, tenant_id: UUID, dataset_id: UUID, user_id: UUID
+) -> DatasetDetail | None:
+    """One of the caller's Datasets with its template, or None."""
+    row = session.execute(
+        text(
+            """
+            select id, name, question, period_days, created_at, query_template
+            from datasets
+            where tenant_id = :tenant_id
+              and id = :dataset_id
+              and user_id = :user_id
+            """
+        ),
+        {
+            "tenant_id": tenant_id,
+            "dataset_id": dataset_id,
+            "user_id": user_id,
+        },
+    ).mappings().one_or_none()
+    if row is None:
+        return None
+    return DatasetDetail(
+        id=row["id"],
+        name=row["name"],
+        question=row["question"],
+        period_days=row["period_days"],
+        created_at=row["created_at"],
+        query_template=row["query_template"],
+        charts=_dataset_charts(session, tenant_id, dataset_id),
+    )
+
+
+def dataset_name_taken(
+    session: Session,
+    tenant_id: UUID,
+    user_id: UUID,
+    name: str,
+    *,
+    exclude_id: UUID | None = None,
+) -> bool:
+    """Whether this User already has a Dataset with this name, ignoring case."""
+    sql = (
+        "select 1 from datasets "
+        "where tenant_id = :tenant_id and user_id = :user_id "
+        "and lower(name) = lower(:name)"
+    )
+    params: dict[str, object] = {
+        "tenant_id": tenant_id,
+        "user_id": user_id,
+        "name": name,
+    }
+    if exclude_id is not None:
+        sql += " and id <> :exclude_id"
+        params["exclude_id"] = exclude_id
+    return (
+        session.execute(text(sql + " limit 1"), params).scalar_one_or_none()
+        is not None
+    )
+
+
+def rename_dataset(
+    session: Session,
+    tenant_id: UUID,
+    dataset_id: UUID,
+    user_id: UUID,
+    name: str,
+) -> bool:
+    """Rename one of the caller's Datasets. False means no matching row."""
+    result = session.execute(
+        text(
+            """
+            update datasets
+            set name = :name
+            where tenant_id = :tenant_id
+              and id = :dataset_id
+              and user_id = :user_id
+            """
+        ),
+        {
+            "tenant_id": tenant_id,
+            "dataset_id": dataset_id,
+            "user_id": user_id,
+            "name": name,
+        },
+    )
+    return result.rowcount == 1
+
+
+def delete_dataset(
+    session: Session, tenant_id: UUID, dataset_id: UUID, user_id: UUID
+) -> bool:
+    """Delete one of the caller's unused Datasets. False means no row."""
+    result = session.execute(
+        text(
+            """
+            delete from datasets
+            where tenant_id = :tenant_id
+              and id = :dataset_id
+              and user_id = :user_id
+            """
+        ),
+        {
+            "tenant_id": tenant_id,
+            "dataset_id": dataset_id,
+            "user_id": user_id,
+        },
+    )
+    return result.rowcount == 1
+#End of Task 14-02
