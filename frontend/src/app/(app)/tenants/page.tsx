@@ -21,11 +21,6 @@ export default function TenantsPage({
 }) {
   return (
     <div className="mx-auto w-full max-w-[1000px]">
-      <PageHeader
-        title="Tenants"
-        description="Customer organisations. Each Tenant has one Data Source."
-        actions={<NewTenantButton />}
-      />
       <Suspense fallback={<TenantsFallback />}>
         <TenantsAccess searchParams={searchParams} />
       </Suspense>
@@ -60,16 +55,24 @@ async function TenantsAccess({
   }
 
   return (
-    <TenantsSection
-      searchParams={searchParams}
-      currentTenantId={context.tenant?.id ?? null}
-    />
+    <>
+      <PageHeader
+        title="Tenants"
+        description="Customer organisations. Each Tenant has one Data Source."
+        actions={<NewTenantButton />}
+      />
+      <TenantsSection
+        searchParams={searchParams}
+        currentTenantId={context.tenant?.id ?? null}
+      />
+    </>
   );
 }
 
 function TenantsFallback() {
   return (
     <div aria-hidden="true" className="space-y-4">
+      <div className="mb-4 h-9 w-1/3 animate-pulse rounded-control bg-muted" />
       <div className="h-11 w-full animate-pulse rounded-control bg-muted" />
       <div className="h-64 rounded-card border border-border bg-card" />
     </div>

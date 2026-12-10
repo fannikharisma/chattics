@@ -178,7 +178,7 @@ export function WorkbookUploadDialog({
             <p>{message}</p>
             {issues.length > 0 && (
               <div className="mt-3 max-h-56 overflow-y-auto rounded-control border border-border bg-card">
-                <Table>
+                <Table aria-label="Workbook issues">
                   <TableHeader>
                     <TableRow>
                       <TableHead>Sheet</TableHead>

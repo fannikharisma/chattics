@@ -598,7 +598,7 @@ export function SemanticWorkspace({
                     )}
 
                     <div className="mt-3 rounded-card border border-border">
-                      <Table className="min-w-[520px]">
+                      <Table aria-label="Table columns" className="min-w-[520px]">
                         <TableHeader>
                           <TableRow>
                             <TableHead>Column</TableHead>

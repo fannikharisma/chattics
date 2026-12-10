@@ -133,7 +133,7 @@ export function ResultTable({
           )}
         </div>
 
-        <Table>
+        <Table aria-label="Result table">
           <TableHeader>
             <TableRow className="hover:bg-transparent">
               {table.columns.map((column) => (

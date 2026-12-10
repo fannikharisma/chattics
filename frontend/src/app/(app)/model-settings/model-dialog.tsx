@@ -195,7 +195,7 @@ export function ModelDialog({
 
   return (
     <Dialog open onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
+      <DialogContent>
         <DialogHeader>
           <DialogTitle>AI model</DialogTitle>
           <DialogDescription>

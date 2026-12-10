@@ -12,7 +12,8 @@ const variants = {
 
 const sizes = {
   default: "h-11 px-4",
-  sm: "h-9 px-3",
+  // 36px visual height, 44px hit area via the transparent overlay.
+  sm: "relative h-9 px-3 after:absolute after:inset-x-0 after:-inset-y-1 after:content-['']",
   icon: "h-11 w-11",
 } as const;
 
@@ -25,7 +26,7 @@ export function buttonClasses({
   className,
 }: { variant?: Variant; size?: Size; className?: string } = {}): string {
   return cn(
-    "inline-flex items-center justify-center gap-2 rounded-control text-sm font-medium transition-colors duration-150 disabled:pointer-events-none disabled:opacity-60",
+    "inline-flex items-center justify-center gap-2 rounded-control text-sm font-medium transition-colors duration-150 disabled:pointer-events-none disabled:bg-muted disabled:text-muted-foreground",
     variants[variant],
     sizes[size],
     className,
