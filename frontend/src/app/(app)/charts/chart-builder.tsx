@@ -30,7 +30,9 @@ import type {
 const TYPES: ChartType[] = ["bar", "line", "pie", "single_number"];
 
 function emptyConfig(type: ChartType): ChartConfig {
-  return { type };
+  return type === "single_number"
+    ? { type, number_mode: "first" }
+    : { type };
 }
 
 export function ChartBuilder({
@@ -55,7 +57,9 @@ export function ChartBuilder({
   const [saveError, setSaveError] = useState<string | null>(null);
   const [nameError, setNameError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(
-    initiallySaved ? "Saved." : null,
+    initiallySaved
+      ? "Saved. Add it to a Dashboard from Dashboards."
+      : null,
   );
 
   useEffect(() => {
@@ -115,7 +119,13 @@ export function ChartBuilder({
     const previous = datasets?.find((row) => row.id === datasetId);
     const next = datasets?.find((row) => row.id === id);
     setDatasetId(id);
-    if (next && name.trim() === previous?.name) setName(next.name);
+    if (
+      next &&
+      previous &&
+      name.trim().toLocaleLowerCase() === previous.name.toLocaleLowerCase()
+    ) {
+      setName(next.name);
+    }
     setLive(null);
     setLoading(true);
     setError(null);
@@ -128,6 +138,23 @@ export function ChartBuilder({
       setSuggestion(suggested);
       setConfig(suggested.config);
       setLive(data);
+    } catch (caught) {
+      setError(
+        caught instanceof ApiError
+          ? caught.message
+          : "This Dataset could not run. Please try again.",
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function reload() {
+    if (!datasetId) return;
+    setLoading(true);
+    setError(null);
+    try {
+      setLive(await apiFetch<DatasetDetail>(`/datasets/${datasetId}`));
     } catch (caught) {
       setError(
         caught instanceof ApiError
@@ -270,6 +297,7 @@ export function ChartBuilder({
             autoComplete="off"
             value={name}
             aria-invalid={Boolean(nameError)}
+            aria-describedby={nameError ? "chart-title-error" : undefined}
             onChange={(event) => {
               setName(event.target.value);
               if (nameError) setNameError(null);
@@ -372,7 +400,10 @@ export function ChartBuilder({
         )}
 
         <div className="mt-5 flex flex-wrap gap-2">
-          <Button onClick={() => void save()} disabled={saving || !datasetId}>
+          <Button
+            onClick={() => void save()}
+            disabled={saving || !datasetId || !name.trim()}
+          >
             {saving ? "Saving…" : "Save Chart"}
           </Button>
           <Link
@@ -392,6 +423,7 @@ export function ChartBuilder({
           live={live}
           loading={loading}
           error={error}
+          onRetry={() => void reload()}
         />
       </div>
     </div>
@@ -432,6 +464,7 @@ function Preview({
   live,
   loading,
   error,
+  onRetry,
 }: {
   config: ChartConfig;
   name: string;
@@ -439,10 +472,16 @@ function Preview({
   live: DatasetDetail | null;
   loading: boolean;
   error: string | null;
+  onRetry: () => void;
 }) {
   if (error) {
     return (
-      <ChartFrame title={name} type={chartTypeLabel(config.type)} status={error}>
+      <ChartFrame
+        title={name}
+        type={chartTypeLabel(config.type)}
+        status={error}
+        onRetry={onRetry}
+      >
         {null}
       </ChartFrame>
     );

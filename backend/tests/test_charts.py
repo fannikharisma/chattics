@@ -456,3 +456,38 @@ def test_gallery_lists_only_own_charts(client, db, settings):
 
     assert [row["name"] for row in mine] == ["Mine"]
     assert [row["name"] for row in theirs] == ["Theirs"]
+
+
+def test_semantic_layer_edit_does_not_change_a_saved_chart(
+    client, db, settings, fake_ai
+):
+    seeded, token, _, dataset = _seeded(client, db, settings)
+    created = _chart(client, token, dataset["id"])
+    chart_id = created.json()["id"]
+    before = client.get(f"/api/charts/{chart_id}/data", headers=auth(token))
+    assert before.status_code == 200, before.text
+    calls = len(fake_ai.answer_calls)
+
+    table_id = db.execute(
+        text(
+            "insert into sl_tables (tenant_id, table_name, meaning, grain, status) "
+            "values (:tenant, 'fact_monthly_po', 'Old meaning', 'month', "
+            "'described') returning id"
+        ),
+        {"tenant": seeded.tenant.id},
+    ).scalar_one()
+    db.execute(
+        text(
+            "insert into sl_columns (tenant_id, sl_table_id, column_name, meaning) "
+            "values (:tenant, :table, 'po_units', 'Changed meaning')"
+        ),
+        {"tenant": seeded.tenant.id, "table": table_id},
+    )
+    db.commit()
+
+    after = client.get(f"/api/charts/{chart_id}/data", headers=auth(token))
+
+    assert after.status_code == 200, after.text
+    assert after.json()["columns"] == before.json()["columns"]
+    assert after.json()["rows"] == before.json()["rows"]
+    assert len(fake_ai.answer_calls) == calls

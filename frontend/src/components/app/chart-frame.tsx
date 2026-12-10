@@ -1,23 +1,25 @@
 import type { ReactNode } from "react";
 
+import { Button } from "@/components/ui/button";
+
 export function ChartFrame({
   title,
   period,
   type,
   status,
+  onRetry,
   actions,
   footer,
   children,
-  bodyClassName,
 }: {
   title: string;
   period?: string;
   type?: string;
   status?: string | null;
+  onRetry?: () => void;
   actions?: ReactNode;
   footer?: ReactNode;
   children: ReactNode;
-  bodyClassName?: string;
 }) {
   return (
     <section className="rounded-card border border-border bg-card p-4 shadow-card">
@@ -33,11 +35,21 @@ export function ChartFrame({
         </div>
         {actions}
       </div>
-      <div className={bodyClassName ?? "mt-3 min-h-[240px]"}>
+      <div className="mt-3 min-h-[240px]">
         {status ? (
-          <p role="status" className="py-10 text-center text-muted-foreground">
-            {status}
-          </p>
+          <div role="status" className="py-10 text-center text-muted-foreground">
+            <p>{status}</p>
+            {onRetry && (
+              <Button
+                variant="secondary"
+                size="sm"
+                className="mt-3"
+                onClick={onRetry}
+              >
+                Try again
+              </Button>
+            )}
+          </div>
         ) : (
           children
         )}

@@ -4,11 +4,11 @@ export type ChartType = "bar" | "line" | "pie" | "single_number";
 
 export type ChartConfig = {
   type: ChartType;
-  x?: string;
-  y?: string;
-  slices?: string;
-  slice_size?: string;
-  number_mode?: "first" | "total";
+  x?: string | null;
+  y?: string | null;
+  slices?: string | null;
+  slice_size?: string | null;
+  number_mode?: "first" | "total" | null;
 };
 
 export type EChartsOption = {
@@ -39,8 +39,8 @@ function toNumber(value: unknown): number | null {
   return Number.isFinite(number) ? number : null;
 }
 
-function indexOf(columns: string[], name: string | undefined): number {
-  return name === undefined ? -1 : columns.indexOf(name);
+function indexOf(columns: string[], name: string | null | undefined): number {
+  return name == null ? -1 : columns.indexOf(name);
 }
 
 export function toEChartsOption(

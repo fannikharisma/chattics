@@ -3007,26 +3007,6 @@ def update_chart(
     return result.rowcount == 1
 
 
-def chart_dashboard_names(
-    session: Session, tenant_id: UUID, chart_id: UUID
-) -> tuple[str, ...]:
-    """The Dashboards a Chart is on, ordered by name."""
-    rows = session.execute(
-        text(
-            """
-            select db.name
-            from dashboard_items di
-            join dashboards db
-              on db.id = di.dashboard_id and db.tenant_id = di.tenant_id
-            where di.tenant_id = :tenant_id and di.chart_id = :chart_id
-            order by lower(db.name), db.id
-            """
-        ),
-        {"tenant_id": tenant_id, "chart_id": chart_id},
-    ).scalars().all()
-    return tuple(rows)
-
-
 def delete_chart(
     session: Session, tenant_id: UUID, chart_id: UUID, user_id: UUID
 ) -> bool:

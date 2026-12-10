@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { ChartCanvas } from "@/components/app/chart-canvas";
 import { ChartFrame } from "@/components/app/chart-frame";
 import { EmptyState } from "@/components/app/empty-state";
+import { KpiCard } from "@/components/app/kpi-card";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -146,6 +147,7 @@ function ChartPreview({
 }) {
   const [data, setData] = useState<ChartData | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -164,7 +166,13 @@ function ChartPreview({
     return () => {
       cancelled = true;
     };
-  }, [chart.id]);
+  }, [chart.id, attempt]);
+
+  function retry() {
+    setError(null);
+    setData(null);
+    setAttempt((current) => current + 1);
+  }
 
   const option = data
     ? toEChartsOption(data.config, data.columns, data.rows)
@@ -187,6 +195,7 @@ function ChartPreview({
             ? "No rows matched this Dataset."
             : null)
       }
+      onRetry={error ? retry : undefined}
       actions={
         <div className="flex flex-wrap gap-2">
           <Link
@@ -210,18 +219,17 @@ function ChartPreview({
           ? `On ${chart.dashboards.join(", ")}`
           : "Not on a Dashboard"
       }
-      bodyClassName="mt-3 min-h-[160px]"
     >
       {chart.type === "single_number" ? (
-        <p className="py-8 text-center text-display font-semibold tabular-nums text-foreground">
-          {number === null
-            ? "—"
-            : new Intl.NumberFormat("en-GB", {
-                maximumFractionDigits: 2,
-              }).format(number)}
-        </p>
+        <KpiCard
+          bare
+          label={chart.name}
+          value={number}
+          period={data ? periodLabel(data.period_days) : undefined}
+          className="text-center"
+        />
       ) : option ? (
-        <ChartCanvas option={option} height={160} />
+        <ChartCanvas option={option} height={240} />
       ) : null}
     </ChartFrame>
   );

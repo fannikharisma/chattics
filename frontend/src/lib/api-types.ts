@@ -477,6 +477,98 @@ export interface paths {
         patch: operations["rename_one_dataset_api_datasets__dataset_id__patch"];
         trace?: never;
     };
+    "/api/charts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Charts
+         * @description The caller's Charts, newest first. No rows: previews fetch separately.
+         */
+        get: operations["read_charts_api_charts_get"];
+        put?: never;
+        /**
+         * Create One Chart
+         * @description Create a Chart on one of the caller's saved Datasets.
+         */
+        post: operations["create_one_chart_api_charts_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/charts/{chart_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read One Chart
+         * @description One of the caller's Charts with its configuration.
+         */
+        get: operations["read_one_chart_api_charts__chart_id__get"];
+        /**
+         * Update One Chart
+         * @description Change the title, Dataset or configuration; a new Dataset resets it.
+         */
+        put: operations["update_one_chart_api_charts__chart_id__put"];
+        post?: never;
+        /**
+         * Delete One Chart
+         * @description Delete a Chart and its Dashboard items; never the Dataset.
+         */
+        delete: operations["delete_one_chart_api_charts__chart_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/charts/{chart_id}/data": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Chart Data
+         * @description Live rows for the preview. Re-runs the Dataset; never calls the AI.
+         */
+        get: operations["read_chart_data_api_charts__chart_id__data_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/charts/suggest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Suggest Chart
+         * @description One type suggestion from the Dataset's shape, never its rows.
+         */
+        post: operations["suggest_chart_api_charts_suggest_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tenants/public": {
         parameters: {
             query?: never;
@@ -667,6 +759,80 @@ export interface components {
             /** File */
             file: string;
         };
+        /** ChartConfigPayload */
+        ChartConfigPayload: {
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "bar" | "line" | "pie" | "single_number";
+            /** X */
+            x?: string | null;
+            /** Y */
+            y?: string | null;
+            /** Slices */
+            slices?: string | null;
+            /** Slice Size */
+            slice_size?: string | null;
+            /** Number Mode */
+            number_mode?: ("first" | "total") | null;
+        };
+        /** ChartCreateRequest */
+        ChartCreateRequest: {
+            /**
+             * Dataset Id
+             * Format: uuid
+             */
+            dataset_id: string;
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            /** Config */
+            config?: {
+                [key: string]: unknown;
+            };
+        };
+        /** ChartDataResponse */
+        ChartDataResponse: {
+            /** Columns */
+            columns: string[];
+            /** Rows */
+            rows: unknown[][];
+            /** Dataset Name */
+            dataset_name: string;
+            /** Period Days */
+            period_days: number;
+            config: components["schemas"]["ChartConfigPayload"];
+        };
+        /** ChartDeleteResponse */
+        ChartDeleteResponse: {
+            /** Removed From */
+            removed_from: string[];
+        };
+        /** ChartResponse */
+        ChartResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Dataset Id
+             * Format: uuid
+             */
+            dataset_id: string;
+            /** Dataset Name */
+            dataset_name: string;
+            /** Type */
+            type: string;
+            /** Dashboards */
+            dashboards: string[];
+            config: components["schemas"]["ChartConfigPayload"];
+        };
         /**
          * ChartSuggestion
          * @description The AI's suggested Chart Configuration. Ticket 15 does the final check.
@@ -687,6 +853,56 @@ export interface components {
             slice_size?: string | null;
             /** Number Mode */
             number_mode?: ("first" | "total") | null;
+            /** Reason */
+            reason?: string | null;
+        };
+        /** ChartSuggestionRequest */
+        ChartSuggestionRequest: {
+            /**
+             * Dataset Id
+             * Format: uuid
+             */
+            dataset_id: string;
+        };
+        /** ChartSuggestionResponse */
+        ChartSuggestionResponse: {
+            /** Type */
+            type: string;
+            /** Reason */
+            reason: string;
+            config: components["schemas"]["ChartConfigPayload"];
+        };
+        /** ChartSummaryResponse */
+        ChartSummaryResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Dataset Id
+             * Format: uuid
+             */
+            dataset_id: string;
+            /** Dataset Name */
+            dataset_name: string;
+            /** Type */
+            type: string;
+            /** Dashboards */
+            dashboards: string[];
+        };
+        /** ChartUpdateRequest */
+        ChartUpdateRequest: {
+            /** Name */
+            name?: string | null;
+            /** Dataset Id */
+            dataset_id?: string | null;
+            /** Config */
+            config?: {
+                [key: string]: unknown;
+            } | null;
         };
         /** CheckResponse */
         CheckResponse: {
@@ -2692,6 +2908,220 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DatasetSummaryResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_charts_api_charts_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChartSummaryResponse"][];
+                };
+            };
+        };
+    };
+    create_one_chart_api_charts_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChartCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChartResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_one_chart_api_charts__chart_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chart_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChartResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_one_chart_api_charts__chart_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chart_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChartUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChartResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_one_chart_api_charts__chart_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chart_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChartDeleteResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_chart_data_api_charts__chart_id__data_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chart_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChartDataResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    suggest_chart_api_charts_suggest_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChartSuggestionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChartSuggestionResponse"];
                 };
             };
             /** @description Validation Error */

@@ -24,6 +24,14 @@ export function datasetUsedLabel(used: number): string {
   return `Used in ${used} ${used === 1 ? "Chart" : "Charts"}`;
 }
 
+const NUMBER = new Intl.NumberFormat("en-GB", {
+  maximumFractionDigits: 2,
+});
+
+export function formatNumber(value: number): string {
+  return NUMBER.format(value);
+}
+
 export function periodLabel(days: number): string {
   if (days === 365) return "Last 12 months";
   if (days % 365 === 0) {

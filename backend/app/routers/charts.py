@@ -7,11 +7,11 @@ the AI is only asked for a type suggestion, never for data.
 
 import re
 from datetime import date
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_serializer
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -27,7 +27,6 @@ from app.repo import (
     DatasetDetail,
     TenantRecord,
     UserRecord,
-    chart_dashboard_names,
     chart_name_taken,
     create_chart,
     delete_chart,
@@ -67,6 +66,23 @@ class ChartSuggestionRequest(BaseModel):
     dataset_id: UUID
 
 
+class ChartConfigPayload(BaseModel):
+    type: Literal["bar", "line", "pie", "single_number"]
+    x: str | None = None
+    y: str | None = None
+    slices: str | None = None
+    slice_size: str | None = None
+    number_mode: Literal["first", "total"] | None = None
+
+    @model_serializer
+    def _without_empty_fields(self) -> dict[str, str]:
+        return {
+            key: value
+            for key, value in self.__dict__.items()
+            if value is not None
+        }
+
+
 class ChartSummaryResponse(BaseModel):
     id: UUID
     name: str
@@ -77,7 +93,7 @@ class ChartSummaryResponse(BaseModel):
 
 
 class ChartResponse(ChartSummaryResponse):
-    config: dict[str, Any]
+    config: ChartConfigPayload
 
 
 class ChartDataResponse(BaseModel):
@@ -85,13 +101,13 @@ class ChartDataResponse(BaseModel):
     rows: list[list[Any]]
     dataset_name: str
     period_days: int
-    config: dict[str, Any]
+    config: ChartConfigPayload
 
 
 class ChartSuggestionResponse(BaseModel):
     type: str
     reason: str
-    config: dict[str, Any]
+    config: ChartConfigPayload
 
 
 class ChartDeleteResponse(BaseModel):
@@ -457,7 +473,7 @@ def delete_one_chart(
     record = get_chart(session, tenant.id, chart_id, identity.id)
     if record is None:
         raise AppError("not_found", _NOT_FOUND, 404)
-    removed_from = chart_dashboard_names(session, tenant.id, chart_id)
+    removed_from = record.dashboards
     if not delete_chart(session, tenant.id, chart_id, identity.id):
         raise AppError("not_found", _NOT_FOUND, 404)
     session.commit()
