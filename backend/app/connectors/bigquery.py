@@ -148,10 +148,26 @@ class BigQueryConnector:
     def _dataset_path(self) -> str:
         return f"{self._project_id}.{self._dataset}"
 
+    @property
+    def _default_job_config(self) -> bigquery.QueryJobConfig:
+        """Resolve unqualified table names against the connected dataset.
+
+        The Data Source screen asks for a dataset but no dataset-qualified
+        table names, so BI-style queries like ``FROM dim_plant_master`` must
+        still work. BigQuery leaves them unresolved without a default dataset,
+        so set one on the client for every job this connector runs.
+        """
+        return bigquery.QueryJobConfig(
+            default_dataset=self._dataset_path
+        )
+
     def _client(self) -> bigquery.Client:
         # No credentials argument: ADC is the only sign-in (ADR 0006).
         if self._client_instance is None:
-            self._client_instance = bigquery.Client(project=self._project_id)
+            self._client_instance = bigquery.Client(
+                project=self._project_id,
+                default_query_job_config=self._default_job_config,
+            )
         return self._client_instance
 
     def declare_connection_fields(self) -> list[ConnectionField]:
@@ -174,11 +190,17 @@ class BigQueryConnector:
         return "bigquery"
 
     def dry_run(self, query_text: str) -> None:
-        job_config = bigquery.QueryJobConfig(dry_run=True, use_query_cache=False)
+        job_config = bigquery.QueryJobConfig(
+            dry_run=True,
+            use_query_cache=False,
+            default_dataset=self._dataset_path,
+        )
         try:
             self._client().query(query_text, job_config=job_config)
         except _API_ERRORS as exc:
-            logger.warning("bigquery dry run failed (%s)", type(exc).__name__)
+            logger.warning(
+                "bigquery dry run failed (%s): %s", type(exc).__name__, exc
+            )
             raise AppError(
                 "query_invalid",
                 "The Query could not be checked. Try asking again.",
