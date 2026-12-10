@@ -71,7 +71,11 @@ def _crypto(monkeypatch, settings):
 
 
 def seed(
-    db: Session, *, connected: bool = True, model_status: str = "working"
+    db: Session,
+    *,
+    connected: bool = True,
+    model_status: str = "working",
+    structure: dict | None = None,
 ) -> Seeded:
     tenant_id = make_tenant(db)
     user_id = make_user(db, tenant_id, role="user")
@@ -89,7 +93,7 @@ def seed(
             "tenant_id": tenant_id,
             "fields": json.dumps(_FIELDS),
             "status": "connected" if connected else "not_connected",
-            "structure": json.dumps(_STRUCTURE),
+            "structure": json.dumps(_STRUCTURE if structure is None else structure),
         },
     )
     db.execute(
@@ -334,6 +338,77 @@ def test_briefing_carries_structure_not_rows(db):
     assert briefing["maximum_period_days"] == 730
     assert "Northwind Traders" not in rendered
     assert "Globex" not in rendered
+
+
+# 4. Trimming
+
+
+_PLANT_STRUCTURE = {
+    "tables": [{"name": "plant_master", "columns": ["plant_id", "plant_name"]}]
+}
+
+
+def _seed_semantic_table(db: Session, tenant_id, name: str) -> None:
+    db.execute(
+        text(
+            """
+            insert into sl_tables (tenant_id, table_name, meaning, grain)
+            values (:tenant_id, :name, 'A plant we run', 'one row per plant')
+            """
+        ),
+        {"tenant_id": tenant_id, "name": name},
+    )
+    db.execute(
+        text(
+            """
+            insert into sl_columns (tenant_id, sl_table_id, column_name, meaning)
+            select :tenant_id, t.id, c.name, c.meaning
+            from sl_tables t,
+                 unnest(
+                     cast(:names as text[]), cast(:meanings as text[])
+                 ) as c(name, meaning)
+            where t.tenant_id = :tenant_id and t.table_name = :table
+            """
+        ),
+        {
+            "tenant_id": tenant_id,
+            "names": ["plant_id", "plant_name"],
+            "meanings": ["The plant number", "The plant's display name"],
+            "table": name,
+        },
+    )
+    db.commit()
+
+
+def test_semantic_layer_reaches_the_briefing(db):
+    seeded = seed(db, structure=_PLANT_STRUCTURE)
+    _seed_semantic_table(db, seeded.tenant.id, "plant_master")
+    other = make_tenant(db, "Globex")
+    _seed_semantic_table(db, other, "globex_secret")
+    ai = FakeAI()
+    ai.scenario = "clarification"
+
+    ask(db, seeded, "how many plants?", ai=ai)
+
+    tables = ai.answer_calls[0]["tables"]
+    assert tables[0]["name"] == "plant_master"
+    assert tables[0]["columns"][1]["meaning"] == "The plant's display name"
+    assert [table["name"] for table in tables] == ["plant_master"]
+
+
+def test_pipeline_syncs_a_never_opened_semantic_layer(db):
+    seeded = seed(db, structure=_PLANT_STRUCTURE)
+    ai = FakeAI()
+    ai.scenario = "clarification"
+
+    ask(db, seeded, "how many plants?", ai=ai)
+
+    table = ai.answer_calls[0]["tables"][0]
+    assert table["name"] == "plant_master"
+    assert [column["name"] for column in table["columns"]] == [
+        "plant_id",
+        "plant_name",
+    ]
 
 
 # 4. Trimming
