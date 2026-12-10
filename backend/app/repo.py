@@ -2812,3 +2812,242 @@ def delete_dataset(
     )
     return result.rowcount == 1
 #End of Task 14-02
+#Start of Task 15
+@dataclass(frozen=True, slots=True)
+class ChartSummary:
+    """One Chart in the gallery, with the Dataset name and Dashboards."""
+
+    id: UUID
+    name: str
+    dataset_id: UUID
+    dataset_name: str
+    chart_type: str
+    dashboards: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class ChartDetail:
+    """One Chart with its full configuration."""
+
+    id: UUID
+    name: str
+    dataset_id: UUID
+    dataset_name: str
+    config: dict[str, Any]
+    dashboards: tuple[str, ...]
+
+
+_CHART_SELECT = """
+    select c.id, c.name, c.dataset_id, d.name as dataset_name,
+           c.chart_config, c.chart_config->>'type' as chart_type,
+           coalesce(
+               array_agg(db.name order by lower(db.name), db.id)
+                   filter (where db.id is not null),
+               '{}'
+           ) as dashboards
+    from charts c
+    join datasets d
+      on d.id = c.dataset_id and d.tenant_id = c.tenant_id
+    left join dashboard_items di
+      on di.chart_id = c.id and di.tenant_id = c.tenant_id
+    left join dashboards db
+      on db.id = di.dashboard_id and db.tenant_id = di.tenant_id
+"""
+
+
+def list_charts(
+    session: Session, tenant_id: UUID, user_id: UUID
+) -> list[ChartSummary]:
+    """The caller's Charts, newest first, each with its Dashboards."""
+    rows = session.execute(
+        text(
+            _CHART_SELECT
+            + """
+            where c.tenant_id = :tenant_id and c.user_id = :user_id
+            group by c.id, d.name
+            order by c.created_at desc, c.id desc
+            """
+        ),
+        {"tenant_id": tenant_id, "user_id": user_id},
+    ).mappings().all()
+    return [
+        ChartSummary(
+            id=row["id"],
+            name=row["name"],
+            dataset_id=row["dataset_id"],
+            dataset_name=row["dataset_name"],
+            chart_type=row["chart_type"],
+            dashboards=tuple(row["dashboards"]),
+        )
+        for row in rows
+    ]
+
+
+def get_chart(
+    session: Session, tenant_id: UUID, chart_id: UUID, user_id: UUID
+) -> ChartDetail | None:
+    """One of the caller's Charts, or None."""
+    row = session.execute(
+        text(
+            _CHART_SELECT
+            + """
+            where c.tenant_id = :tenant_id
+              and c.user_id = :user_id
+              and c.id = :chart_id
+            group by c.id, d.name
+            """
+        ),
+        {"tenant_id": tenant_id, "user_id": user_id, "chart_id": chart_id},
+    ).mappings().one_or_none()
+    if row is None:
+        return None
+    return ChartDetail(
+        id=row["id"],
+        name=row["name"],
+        dataset_id=row["dataset_id"],
+        dataset_name=row["dataset_name"],
+        config=row["chart_config"],
+        dashboards=tuple(row["dashboards"]),
+    )
+
+
+def chart_name_taken(
+    session: Session,
+    tenant_id: UUID,
+    user_id: UUID,
+    name: str,
+    *,
+    exclude_id: UUID | None = None,
+) -> bool:
+    """Whether this User already has a Chart with this name, ignoring case."""
+    sql = (
+        "select 1 from charts "
+        "where tenant_id = :tenant_id and user_id = :user_id "
+        "and lower(name) = lower(:name)"
+    )
+    params: dict[str, object] = {
+        "tenant_id": tenant_id,
+        "user_id": user_id,
+        "name": name,
+    }
+    if exclude_id is not None:
+        sql += " and id <> :exclude_id"
+        params["exclude_id"] = exclude_id
+    return (
+        session.execute(text(sql + " limit 1"), params).scalar_one_or_none()
+        is not None
+    )
+
+
+def create_chart(
+    session: Session,
+    tenant_id: UUID,
+    *,
+    user_id: UUID,
+    dataset_id: UUID,
+    name: str,
+    config: dict[str, Any],
+) -> UUID | None:
+    """Insert one Chart, or None when this User already used the name."""
+    row = session.execute(
+        text(
+            """
+            insert into charts
+                (tenant_id, user_id, dataset_id, name, chart_config)
+            values
+                (:tenant_id, :user_id, :dataset_id, :name,
+                 cast(:config as jsonb))
+            on conflict (user_id, lower(name)) do nothing
+            returning id
+            """
+        ),
+        {
+            "tenant_id": tenant_id,
+            "user_id": user_id,
+            "dataset_id": dataset_id,
+            "name": name,
+            "config": json.dumps(config),
+        },
+    ).scalar_one_or_none()
+    return row
+
+
+def update_chart(
+    session: Session,
+    tenant_id: UUID,
+    chart_id: UUID,
+    user_id: UUID,
+    *,
+    dataset_id: UUID,
+    name: str,
+    config: dict[str, Any],
+) -> bool:
+    """Update one of the caller's Charts. False means no matching row."""
+    result = session.execute(
+        text(
+            """
+            update charts
+            set dataset_id = :dataset_id,
+                name = :name,
+                chart_config = cast(:config as jsonb)
+            where tenant_id = :tenant_id
+              and user_id = :user_id
+              and id = :chart_id
+            """
+        ),
+        {
+            "tenant_id": tenant_id,
+            "user_id": user_id,
+            "chart_id": chart_id,
+            "dataset_id": dataset_id,
+            "name": name,
+            "config": json.dumps(config),
+        },
+    )
+    return result.rowcount == 1
+
+
+def chart_dashboard_names(
+    session: Session, tenant_id: UUID, chart_id: UUID
+) -> tuple[str, ...]:
+    """The Dashboards a Chart is on, ordered by name."""
+    rows = session.execute(
+        text(
+            """
+            select db.name
+            from dashboard_items di
+            join dashboards db
+              on db.id = di.dashboard_id and db.tenant_id = di.tenant_id
+            where di.tenant_id = :tenant_id and di.chart_id = :chart_id
+            order by lower(db.name), db.id
+            """
+        ),
+        {"tenant_id": tenant_id, "chart_id": chart_id},
+    ).scalars().all()
+    return tuple(rows)
+
+
+def delete_chart(
+    session: Session, tenant_id: UUID, chart_id: UUID, user_id: UUID
+) -> bool:
+    """Delete one of the caller's Charts and its Dashboard items."""
+    session.execute(
+        text(
+            "delete from dashboard_items "
+            "where tenant_id = :tenant_id and chart_id = :chart_id"
+        ),
+        {"tenant_id": tenant_id, "chart_id": chart_id},
+    )
+    result = session.execute(
+        text(
+            """
+            delete from charts
+            where tenant_id = :tenant_id
+              and user_id = :user_id
+              and id = :chart_id
+            """
+        ),
+        {"tenant_id": tenant_id, "user_id": user_id, "chart_id": chart_id},
+    )
+    return result.rowcount == 1
+#End of Task 15

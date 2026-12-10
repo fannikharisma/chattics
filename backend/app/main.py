@@ -10,6 +10,7 @@ from app.db import get_session
 from app.errors import AppError, register_error_handlers
 from app.routers import (
     auth,
+    charts,
     context,
     conversations,
     data_source,
@@ -34,6 +35,7 @@ app.include_router(data_source.router)
 app.include_router(context.router)
 app.include_router(conversations.router)
 app.include_router(datasets.router)
+app.include_router(charts.router)
 app.include_router(tenants.router)
 app.include_router(users.router)
 
