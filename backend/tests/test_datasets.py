@@ -371,12 +371,26 @@ def test_relative_period_moves_forward(
     assert _detail(client, token, dataset_id).status_code == 200
     first = _DATE_RANGE.search(fake_connector.runs[-1])
     assert first is not None
+    assert (
+        db.execute(
+            text("select query_text from datasets where id = :id"),
+            {"id": dataset_id},
+        ).scalar_one()
+        == fake_connector.runs[-1]
+    )
 
     later = first_day + timedelta(days=30)
     monkeypatch.setattr("app.routers.datasets._today", lambda: later)
     assert _detail(client, token, dataset_id).status_code == 200
     second = _DATE_RANGE.search(fake_connector.runs[-1])
     assert second is not None
+    assert (
+        db.execute(
+            text("select query_text from datasets where id = :id"),
+            {"id": dataset_id},
+        ).scalar_one()
+        == fake_connector.runs[-1]
+    )
 
     first_start, first_end = (
         date.fromisoformat(first.group(1)),
@@ -570,3 +584,61 @@ def test_platform_admin_sees_only_their_own_datasets(client, db, settings):
     assert [row["name"] for row in _list(client, admin_token).json()] == [
         "Admin save"
     ]
+
+
+def test_another_tenants_dataset_is_invisible(client, db, settings):
+    _, token, answer = _answered(client, db, settings)
+    mine = _save(client, token, answer["message_id"], "Mine")
+    assert mine.status_code == 201
+
+    other = seed_pipeline(db, settings, name="Other Foods")
+    other_token = signin_as(db, client, other.user.id)
+    conversation = client.post(
+        "/api/conversations", headers=auth(other_token)
+    )
+    asked = client.post(
+        f"/api/conversations/{conversation.json()['id']}/messages",
+        json={"question": _LATE},
+        headers=auth(other_token),
+    )
+    theirs = _save(
+        client, other_token, asked.json()["message_id"], "Theirs"
+    )
+    assert theirs.status_code == 201
+
+    assert [row["name"] for row in _list(client, token).json()] == ["Mine"]
+    other_id = theirs.json()["id"]
+    assert _detail(client, token, other_id).status_code == 404
+    assert (
+        client.patch(
+            f"/api/datasets/{other_id}",
+            json={"name": "Changed"},
+            headers=auth(token),
+        ).status_code
+        == 404
+    )
+    assert (
+        client.delete(
+            f"/api/datasets/{other_id}", headers=auth(token)
+        ).status_code
+        == 404
+    )
+    assert (
+        next(
+            row
+            for row in _datasets(db)
+            if row["user_id"] == other.user.id
+        )["name"]
+        == "Theirs"
+    )
+
+
+def test_rerun_applies_the_row_cap(
+    client, db, settings, fake_connector
+):
+    _, token, answer = _answered(client, db, settings)
+    saved = _save(client, token, answer["message_id"], "Capped")
+    assert saved.status_code == 201
+
+    assert _detail(client, token, saved.json()["id"]).status_code == 200
+    assert fake_connector.runs[-1].endswith("LIMIT 10000")

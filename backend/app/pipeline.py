@@ -119,7 +119,7 @@ def _ready(
     return data_source, target
 
 
-def _table_names(data_source: DataSourceRecord) -> set[str]:
+def table_names(data_source: DataSourceRecord) -> set[str]:
     """The cached structure from the last passing test — no network call."""
     tables = data_source.last_structure.get("tables", [])
     return {table["name"] for table in tables if table.get("name")}
@@ -236,7 +236,7 @@ def answer_question(
         safe_sql, checks = guard_query(
             substitute_period(query_template, start, end),
             dialect=connector.dialect(),
-            allowed_tables=_table_names(data_source),
+            allowed_tables=table_names(data_source),
             period_days=days,
             project=data_source.fields.get("project_id", ""),
             dataset=data_source.fields.get("dataset", ""),

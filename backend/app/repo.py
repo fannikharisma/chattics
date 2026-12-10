@@ -2525,10 +2525,7 @@ def create_dataset(
     *,
     user_id: UUID,
     name: str,
-    question: str,
-    query_template: str,
-    period_days: int,
-    query_text: str,
+    source: DatasetSource,
     source_message_id: UUID,
 ) -> DatasetCreated | None:
     """Insert one Dataset, or None when this User already used the name.
@@ -2553,10 +2550,10 @@ def create_dataset(
             "tenant_id": tenant_id,
             "user_id": user_id,
             "name": name,
-            "question": question,
-            "query_template": query_template,
-            "period_days": period_days,
-            "query_text": query_text,
+            "question": source.question,
+            "query_template": source.query_template,
+            "period_days": source.period_days,
+            "query_text": source.query_text,
             "source_message_id": source_message_id,
         },
     ).mappings().one_or_none()
@@ -2765,6 +2762,33 @@ def rename_dataset(
         },
     )
     return result.rowcount == 1
+
+
+def record_dataset_query_text(
+    session: Session,
+    tenant_id: UUID,
+    dataset_id: UUID,
+    user_id: UUID,
+    query_text: str,
+) -> None:
+    """Keep the last executed text for debugging. Never returned to a User."""
+    session.execute(
+        text(
+            """
+            update datasets
+            set query_text = :query_text
+            where tenant_id = :tenant_id
+              and id = :dataset_id
+              and user_id = :user_id
+            """
+        ),
+        {
+            "tenant_id": tenant_id,
+            "dataset_id": dataset_id,
+            "user_id": user_id,
+            "query_text": query_text,
+        },
+    )
 
 
 def delete_dataset(

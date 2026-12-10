@@ -14,14 +14,9 @@ from sqlalchemy.orm import Session
 from app.connectors import ConnectorFactory
 from app.errors import AppError
 from app.periods import resolve_period, substitute_period
-from app.pipeline import connection_fields
+from app.pipeline import connection_fields, table_names
 from app.query_guard import ROW_CAP, guard_query
-from app.repo import (
-    DataSourceRecord,
-    TenantRecord,
-    get_data_source,
-    get_tenant_settings,
-)
+from app.repo import TenantRecord, get_data_source, get_tenant_settings
 
 _SOURCE_MESSAGE = (
     "This Dataset cannot run because its Data Source is not connected."
@@ -33,12 +28,7 @@ _RUN_MESSAGE = "This Dataset could not run. Please try again in a moment."
 class LiveResult:
     columns: list[str]
     rows: list[list[Any]]
-
-
-def _table_names(data_source: DataSourceRecord) -> set[str]:
-    """The tables cached by the last passing connection test."""
-    tables = data_source.last_structure.get("tables", [])
-    return {table["name"] for table in tables if table.get("name")}
+    query_text: str
 
 
 def rerun_template(
@@ -66,7 +56,7 @@ def rerun_template(
         safe_sql, _checks = guard_query(
             substitute_period(template, start, end),
             dialect=connector.dialect(),
-            allowed_tables=_table_names(data_source),
+            allowed_tables=table_names(data_source),
             period_days=days,
             project=data_source.fields.get("project_id", ""),
             dataset=data_source.fields.get("dataset", ""),
@@ -80,4 +70,6 @@ def rerun_template(
     except AppError:
         raise AppError("dataset_unavailable", _RUN_MESSAGE, 409) from None
 
-    return LiveResult(columns=result.columns, rows=result.rows)
+    return LiveResult(
+        columns=result.columns, rows=result.rows, query_text=safe_sql
+    )

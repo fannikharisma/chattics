@@ -29,6 +29,7 @@ from app.repo import (
     get_message,
     get_saveable_result,
     list_datasets,
+    record_dataset_query_text,
     rename_dataset,
 )
 from app.rerun import rerun_template
@@ -113,23 +114,12 @@ def _in_use(record: DatasetDetail) -> AppError:
         )
         for chart in record.charts
     ]
-    dashboards = sorted(
-        {name for chart in record.charts for name in chart.dashboards}
-    )
     message = (
         f"This Dataset is used by {len(charts)} "
         f"{'Chart' if len(charts) == 1 else 'Charts'}: "
         f"{'; '.join(charts)}. Delete or change those Charts first."
     )
-    return AppError(
-        "dataset_in_use",
-        message,
-        409,
-        {
-            "charts": ", ".join(chart.name for chart in record.charts),
-            "dashboards": ", ".join(dashboards),
-        },
-    )
+    return AppError("dataset_in_use", message, 409)
 
 
 @router.post("", response_model=DatasetResponse, status_code=201)
@@ -164,10 +154,7 @@ def save_dataset(
         tenant.id,
         user_id=identity.id,
         name=name,
-        question=source.question,
-        query_template=source.query_template,
-        period_days=source.period_days,
-        query_text=source.query_text,
+        source=source,
         source_message_id=body.message_id,
     )
     if created is None:
@@ -228,6 +215,10 @@ def read_dataset(
         connector_factory=connector_factory,
         today=_today(),
     )
+    record_dataset_query_text(
+        session, tenant.id, record.id, identity.id, live.query_text
+    )
+    session.commit()
     return DatasetDetailResponse(
         id=record.id,
         name=record.name,
