@@ -295,6 +295,23 @@ def test_malformed_ai_json_is_a_plain_failure(db):
     assert log["query_text"] is None
 
 
+def test_a_prose_wrapped_ai_reply_still_answers(db):
+    seeded = seed(db)
+    ai = FakeAI()
+    ai.raw_answer = (
+        "Here is the answer:\n"
+        + _answer_json("select * from dim_vendor")
+        + "\nLet me know if that helps."
+    )
+
+    answer, _ = ask(db, seeded, _LATE, ai=ai)
+
+    assert answer.kind == "answer"
+    log = _logs(db, seeded)[0]
+    assert log["result"] == "succeeded"
+    assert "dim_vendor" in log["query_text"]
+
+
 @pytest.mark.parametrize(
     ("query", "code"),
     [

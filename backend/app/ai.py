@@ -9,7 +9,7 @@ import json
 import logging
 import time
 from dataclasses import dataclass
-from typing import Any, Literal, Protocol
+from typing import Any, Literal, Protocol, TypeVar
 
 from litellm import completion
 from litellm.exceptions import (
@@ -19,6 +19,7 @@ from litellm.exceptions import (
     NotFoundError,
     PermissionDeniedError,
     Timeout,
+    UnsupportedParamsError,
 )
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
@@ -177,14 +178,82 @@ def _without_fence(text: str) -> str:
     return body.strip()
 
 
-def parse_answer_json(raw: str) -> AIAnswer:
-    """Turn the model's one JSON object into a validated AIAnswer."""
+def _balanced_object(text: str, start: int) -> str | None:
+    """The balanced ``{...}`` that begins at ``start``, or None if it never closes.
+
+    Braces inside JSON strings do not count, and a backslash escapes the next
+    character, so a Query containing ``{`` or ``}`` stays intact.
+    """
+    depth = 0
+    in_string = False
+    escaped = False
+    for index in range(start, len(text)):
+        char = text[index]
+        if in_string:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == '"':
+                in_string = False
+            continue
+        if char == '"':
+            in_string = True
+        elif char == "{":
+            depth += 1
+        elif char == "}":
+            depth -= 1
+            if depth == 0:
+                return text[start : index + 1]
+    return None
+
+
+def _extract_json_object(text: str) -> str:
+    """The first balanced JSON object in a model reply, as text.
+
+    Models are told to return one bare object, but often wrap it in prose or a
+    markdown fence. Try the whole reply first, then each ``{`` in turn so a
+    brace in the surrounding prose cannot win over the real object. When no
+    object parses, return the cleaned text so the validator reports it as
+    malformed.
+    """
+    body = _without_fence(text)
     try:
-        return AIAnswer.model_validate_json(_without_fence(raw))
+        json.loads(body)
+        return body
+    except json.JSONDecodeError:
+        pass
+    fallback: str | None = None
+    start = body.find("{")
+    while start != -1:
+        candidate = _balanced_object(body, start)
+        if candidate is not None:
+            try:
+                json.loads(candidate)
+                return candidate
+            except json.JSONDecodeError:
+                if fallback is None:
+                    fallback = candidate
+        start = body.find("{", start + 1)
+    return fallback if fallback is not None else body
+
+
+_Model = TypeVar("_Model", bound=BaseModel)
+
+
+def _parse_or_malformed(model: type[_Model], raw: str, label: str) -> _Model:
+    """Validate a model reply, turning a parse failure into a plain answer error."""
+    try:
+        return model.model_validate_json(_extract_json_object(raw))
     except ValidationError as exc:
         # The payload can contain the Query: log the count, never the text.
-        logger.warning("AI answer malformed (%d problems)", exc.error_count())
+        logger.warning("%s malformed (%d problems)", label, exc.error_count())
         raise AppError("ai_malformed", _MALFORMED_MESSAGE, 422) from exc
+
+
+def parse_answer_json(raw: str) -> AIAnswer:
+    """Turn the model's one JSON object into a validated AIAnswer."""
+    return _parse_or_malformed(AIAnswer, raw, "AI answer")
 
 
 _SUGGEST_INSTRUCTIONS = """
@@ -518,45 +587,58 @@ class FakeAI:
             return _failure(self.fail_test_with, duration_ms=1)
         return _success(duration_ms=1)
 
+
+def _ask(
+    target: ModelTarget, system: str, briefing: dict[str, Any], max_tokens: int
+) -> Any:
+    """One JSON-mode completion at the model boundary.
+
+    Ask with ``response_format``; if a provider rejects that parameter, ask
+    once more without it and let ``_extract_json_object`` recover the object.
+    """
+    params: dict[str, Any] = {
+        "model": litellm_model_id(target.provider, target.model_name),
+        "messages": [
+            {"role": "system", "content": system},
+            {"role": "user", "content": _briefing_json(briefing)},
+        ],
+        "api_key": target.api_key,
+        "api_base": target.address or None,
+        "timeout": _MAX_ANSWER_SECONDS,
+        "max_tokens": max_tokens,
+        "num_retries": 0,
+    }
+    try:
+        return completion(**params, response_format={"type": "json_object"})
+    except BadRequestError as exc:
+        rejected = isinstance(exc, UnsupportedParamsError) or (
+            "response_format" in str(exc).lower()
+        )
+        if not rejected:
+            raise
+        logger.info("Provider rejected JSON mode; retrying without it.")
+        return completion(**params)
+
+
 class LiteLLMAnswerer:
     """The real model: one model test plus the strict JSON answer path."""
 
     def answer(self, briefing: dict[str, Any], target: ModelTarget) -> AIAnswer:
         try:
-            response = completion(
-                model=litellm_model_id(target.provider, target.model_name),
-                messages=[
-                    {"role": "system", "content": _ANSWER_INSTRUCTIONS},
-                    {"role": "user", "content": _briefing_json(briefing)},
-                ],
-                api_key=target.api_key,
-                api_base=target.address or None,
-                timeout=_MAX_ANSWER_SECONDS,
-                max_tokens=_MAX_ANSWER_TOKENS,
-                num_retries=0,
+            response = _ask(
+                target, _ANSWER_INSTRUCTIONS, briefing, _MAX_ANSWER_TOKENS
             )
         except Exception as exc:
             # Provider errors can echo request details: log the class only.
             logger.warning("AI answer call failed: %s", type(exc).__name__)
             raise AppError("ai_unavailable", _AI_UNAVAILABLE_MESSAGE, 502) from exc
-        return parse_answer_json(_answer_content(response))
+        return _parse_or_malformed(AIAnswer, _answer_content(response), "AI answer")
 
     def suggest_chart(
         self, briefing: dict[str, Any], target: ModelTarget
     ) -> ChartSuggestion:
         try:
-            response = completion(
-                model=litellm_model_id(target.provider, target.model_name),
-                messages=[
-                    {"role": "system", "content": _SUGGEST_INSTRUCTIONS},
-                    {"role": "user", "content": _briefing_json(briefing)},
-                ],
-                api_key=target.api_key,
-                api_base=target.address or None,
-                timeout=_MAX_ANSWER_SECONDS,
-                max_tokens=300,
-                num_retries=0,
-            )
+            response = _ask(target, _SUGGEST_INSTRUCTIONS, briefing, 300)
         except Exception as exc:
             logger.warning(
                 "AI chart suggestion failed: %s", type(exc).__name__
@@ -564,48 +646,23 @@ class LiteLLMAnswerer:
             raise AppError(
                 "ai_unavailable", _AI_UNAVAILABLE_MESSAGE, 502
             ) from exc
-        try:
-            return ChartSuggestion.model_validate_json(
-                _without_fence(_answer_content(response))
-            )
-        except ValidationError as exc:
-            logger.warning(
-                "AI chart suggestion malformed (%d problems)",
-                exc.error_count(),
-            )
-            raise AppError("ai_malformed", _MALFORMED_MESSAGE, 422) from exc
+        return _parse_or_malformed(
+            ChartSuggestion, _answer_content(response), "AI chart suggestion"
+        )
 
     def suggest_layout(
         self, briefing: dict[str, Any], target: ModelTarget
     ) -> LayoutSuggestion:
         try:
-            response = completion(
-                model=litellm_model_id(target.provider, target.model_name),
-                messages=[
-                    {"role": "system", "content": _LAYOUT_INSTRUCTIONS},
-                    {"role": "user", "content": _briefing_json(briefing)},
-                ],
-                api_key=target.api_key,
-                api_base=target.address or None,
-                timeout=_MAX_ANSWER_SECONDS,
-                max_tokens=500,
-                num_retries=0,
-            )
+            response = _ask(target, _LAYOUT_INSTRUCTIONS, briefing, 500)
         except Exception as exc:
             logger.warning("AI layout suggestion failed: %s", type(exc).__name__)
             raise AppError(
                 "ai_unavailable", _AI_UNAVAILABLE_MESSAGE, 502
             ) from exc
-        try:
-            return LayoutSuggestion.model_validate_json(
-                _without_fence(_answer_content(response))
-            )
-        except ValidationError as exc:
-            logger.warning(
-                "AI layout suggestion malformed (%d problems)",
-                exc.error_count(),
-            )
-            raise AppError("ai_malformed", _MALFORMED_MESSAGE, 422) from exc
+        return _parse_or_malformed(
+            LayoutSuggestion, _answer_content(response), "AI layout suggestion"
+        )
 
     def test_model(self, target: ModelTarget) -> ModelTestResult:
         started = time.perf_counter()
