@@ -219,7 +219,6 @@ def list_active_tenants_public(session: Session) -> list[PublicTenant]:
     ).mappings().all()
     return [PublicTenant(**dict(row)) for row in rows]
 
-#Start of Task 03-01
 @dataclass(frozen=True, slots=True)
 class TenantSummary:
     """One row of the Platform Admin's Tenants table."""
@@ -395,9 +394,8 @@ def set_tenant_admin_email(
         ),
         {"email": email, "tenant_id": tenant_id, "admin_id": admin_id},
     )
-#End of Task 03-01
 
-#Start of Task 12-01
+
 @dataclass(frozen=True, slots=True)
 class UserSummary:
     """One row of the Tenant Admin's Users table."""
@@ -528,9 +526,8 @@ def count_active_tenant_admins(session: Session, tenant_id: UUID) -> int:
             {"tenant_id": tenant_id},
         ).scalar_one()
     )
-#End of Task 12-01
 
-#Start of Task 05-03
+
 @dataclass(frozen=True, slots=True)
 class DataSourceRecord:
     engine: str
@@ -616,9 +613,8 @@ def connect_data_source(
         },
     )
     return result.rowcount == 1
-#End of Task 05-03
 
-#Start of Task 06-03
+
 @dataclass(frozen=True, slots=True)
 class ModelSettingsRecord:
     provider: str | None
@@ -707,9 +703,8 @@ def save_model_settings(
         },
     )
     return result.rowcount == 1
-#End of Task 06-03
 
-#Start of Task 07-05
+
 @dataclass(frozen=True, slots=True)
 class TenantSettingsRecord:
     maximum_period_days: int
@@ -921,9 +916,8 @@ def add_query_log(
             "error_message": error_message,
         },
     ).scalar_one()
-#End of Task 07-05
 
-#Start of Task 13-01
+
 @dataclass(frozen=True, slots=True)
 class QueryLogAsker:
     """One person who asked at least once in this Tenant."""
@@ -1092,9 +1086,8 @@ def get_query_log_entry(
         {"tenant_id": tenant_id, "entry_id": entry_id},
     ).mappings().one_or_none()
     return QueryLogDetail(**dict(row)) if row is not None else None
-#End of Task 13-01
 
-#Start of Task 07-06
+
 CONVERSATION_PLACEHOLDER_TITLE = "New conversation"
 
 _TITLE_LENGTH = 60
@@ -1308,9 +1301,8 @@ def set_verdict(
         },
     )
     return result.rowcount == 1
-#End of Task 07-06
 
-#Start of Task 08-01
+
 @dataclass(frozen=True, slots=True)
 class SemanticJoin:
     """One saved join from a table to another, on matched columns."""
@@ -1454,9 +1446,8 @@ def list_semantic_tables(
             )
         )
     return records
-#End of Task 08-01
 
-#Start of Task 08-02
+
 def _meaning_is_set(value: str | None) -> bool:
     """A meaning counts only when it has non-whitespace text."""
     return bool((value or "").strip())
@@ -1763,9 +1754,8 @@ def replace_semantic_table(
                 ),
             },
         )
-#End of Task 08-02
 
-#Start of Task 09-02
+
 def kpi_name_taken(
     session: Session,
     tenant_id: UUID,
@@ -1998,9 +1988,8 @@ def replace_kpi(
     )
     _insert_kpi_children(session, tenant_id, kpi_id, definition)
     return True
-#End of Task 09-02
 
-#Start of Task 09-03
+
 @dataclass(frozen=True, slots=True)
 class KpiInputRecord:
     id: UUID
@@ -2137,9 +2126,8 @@ def delete_kpi(session: Session, tenant_id: UUID, kpi_id: UUID) -> bool:
         {"tenant_id": tenant_id, "kpi_id": kpi_id},
     )
     return result.rowcount == 1
-#End of Task 09-03
 
-#Start of Task 11-02
+
 @dataclass(frozen=True, slots=True)
 class WorkbookColumnRecord:
     """One column meaning as the workbook sees it."""
@@ -2266,9 +2254,8 @@ def list_kpi_export_details(
         )
         for row in rows
     ]
-#End of Task 11-02
 
-#Start of Task 11-03
+
 def apply_workbook(
     session: Session, tenant_id: UUID, data: WorkbookImport
 ) -> None:
@@ -2535,9 +2522,8 @@ def apply_workbook(
         ),
         {"tenant_id": tenant_id},
     )
-#End of Task 11-03
 
-#Start of Task 14-01
+
 @dataclass(frozen=True, slots=True)
 class DatasetSource:
     """The Query Log values a saved Result Table contributes to a Dataset."""
@@ -2629,9 +2615,8 @@ def create_dataset(
         },
     ).mappings().one_or_none()
     return DatasetCreated(**dict(row)) if row is not None else None
-#End of Task 14-01
 
-#Start of Task 14-02
+
 @dataclass(frozen=True, slots=True)
 class DatasetSummary:
     """One row of the Datasets list."""
@@ -2882,8 +2867,7 @@ def delete_dataset(
         },
     )
     return result.rowcount == 1
-#End of Task 14-02
-#Start of Task 15
+
 @dataclass(frozen=True, slots=True)
 class ChartSummary:
     """One Chart in the gallery, with the Dataset name and Dashboards."""
@@ -3134,8 +3118,7 @@ def delete_chart(
         {"tenant_id": tenant_id, "user_id": user_id, "chart_id": chart_id},
     )
     return result.rowcount == 1
-#End of Task 15
-#Start of Task 16
+
 # Widths map to a 12-column grid: quarter=3, third=4, half=6, full=12.
 _DEFAULT_WIDTH = (
     "case when c.chart_config->>'type' = 'single_number' "
@@ -3585,4 +3568,3 @@ def remove_dashboard_item(
     return True
 
 
-#End of Task 16
