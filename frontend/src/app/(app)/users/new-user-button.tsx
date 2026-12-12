@@ -19,7 +19,7 @@ import {
 } from "@/components/ui/dialog";
 import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
-import { ApiError, apiFetch } from "@/lib/api";
+import { ApiError, FALLBACK_MESSAGE, apiFetch } from "@/lib/api";
 import { roleLabel } from "@/lib/menus";
 import type { TenantUserCreated } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -81,7 +81,7 @@ export function NewUserButton() {
         if (focus) form.setFocus(focus);
         else setFormError(error.message);
       } else {
-        setFormError("Something went wrong. Please try again.");
+        setFormError(FALLBACK_MESSAGE);
       }
     }
   }

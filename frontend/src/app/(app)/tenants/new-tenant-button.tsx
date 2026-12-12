@@ -19,7 +19,7 @@ import {
 } from "@/components/ui/dialog";
 import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
-import { ApiError, apiFetch } from "@/lib/api";
+import { ApiError, FALLBACK_MESSAGE, apiFetch } from "@/lib/api";
 import type { Tenant } from "@/lib/types";
 
 const EMAIL_MESSAGE =
@@ -74,7 +74,7 @@ export function NewTenantButton() {
         if (focus) form.setFocus(focus);
         else setFormError(error.message);
       } else {
-        setFormError("Something went wrong. Please try again.");
+        setFormError(FALLBACK_MESSAGE);
       }
     }
   }

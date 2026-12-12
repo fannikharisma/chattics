@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { ApiError, apiFetch } from "@/lib/api";
+import { ApiError, FALLBACK_MESSAGE, apiFetch } from "@/lib/api";
 import type { PublicTenant } from "@/lib/types";
 
 const schema = z.object({
@@ -49,7 +49,7 @@ export function SignInForm({ tenants, tenantsUnavailable }: SignInFormProps) {
       router.replace("/conversations");
     } catch (error) {
       if (!(error instanceof ApiError)) {
-        setFormError("Something went wrong. Please try again.");
+        setFormError(FALLBACK_MESSAGE);
         return;
       }
 

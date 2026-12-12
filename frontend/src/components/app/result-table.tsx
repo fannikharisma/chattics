@@ -26,7 +26,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { ApiError } from "@/lib/api";
+import { ApiError, FALLBACK_MESSAGE } from "@/lib/api";
 import type { LiveTable } from "@/lib/types";
 
 const PAGE_SIZE = 50;
@@ -90,7 +90,7 @@ export function ResultTable({
         if (field) form.setError("name", { message: field });
         else setFormError(error.message);
       } else {
-        setFormError("Something went wrong. Please try again.");
+        setFormError(FALLBACK_MESSAGE);
       }
     } finally {
       setSaving(false);

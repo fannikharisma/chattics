@@ -28,7 +28,12 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { ApiError, apiFetch } from "@/lib/api";
+import {
+  ApiError,
+  FALLBACK_MESSAGE,
+  apiFetch,
+  errorMessage,
+} from "@/lib/api";
 import type {
   ConnectionField,
   ConnectionTest,
@@ -114,11 +119,7 @@ export function ConnectionDialog({
       });
       setResult(response);
     } catch (error) {
-      setFormError(
-        error instanceof ApiError
-          ? error.message
-          : "Something went wrong. Please try again.",
-      );
+      setFormError(errorMessage(error));
     } finally {
       setTesting(false);
     }
@@ -144,7 +145,7 @@ export function ConnectionDialog({
         }
         setFormError(error.message);
       } else {
-        setFormError("Something went wrong. Please try again.");
+        setFormError(FALLBACK_MESSAGE);
       }
     }
   }

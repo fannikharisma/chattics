@@ -22,7 +22,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { ApiError, apiFetch } from "@/lib/api";
+import { apiFetch, errorMessage } from "@/lib/api";
 import {
   CHART_SPAN,
   KPI_SPAN,
@@ -66,7 +66,7 @@ export function DashboardsWorkspace({
   >(null);
 
   function showError(caught: unknown, fallback: string) {
-    setError(caught instanceof ApiError ? caught.message : fallback);
+    setError(errorMessage(caught, fallback));
   }
 
   async function updateItem(itemId: string, body: Record<string, unknown>) {
@@ -485,9 +485,7 @@ function AddChartDialog({
       .catch((caught) => {
         if (cancelled) return;
         setError(
-          caught instanceof ApiError
-            ? caught.message
-            : "Your Charts could not be listed. Please try again.",
+          errorMessage(caught, "Your Charts could not be listed. Please try again."),
         );
       });
     return () => {
@@ -519,9 +517,7 @@ function AddChartDialog({
       onAdded();
     } catch (caught) {
       setError(
-        caught instanceof ApiError
-          ? caught.message
-          : "This Chart could not be added. Please try again.",
+        errorMessage(caught, "This Chart could not be added. Please try again."),
       );
     } finally {
       setAdding(null);

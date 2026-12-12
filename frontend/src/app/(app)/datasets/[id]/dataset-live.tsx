@@ -28,7 +28,7 @@ import {
 } from "@/components/ui/dialog";
 import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
-import { ApiError, apiFetch } from "@/lib/api";
+import { ApiError, apiFetch, errorMessage } from "@/lib/api";
 import {
   datasetUsedLabel,
   periodLabel,
@@ -72,9 +72,7 @@ export function DatasetLive({ datasetId }: { datasetId: string }) {
       .catch((caught) => {
         if (cancelled) return;
         setError(
-          caught instanceof ApiError
-            ? caught.message
-            : "This Dataset could not be opened. Please try again.",
+          errorMessage(caught, "This Dataset could not be opened. Please try again."),
         );
       })
       .finally(() => {
@@ -92,9 +90,7 @@ export function DatasetLive({ datasetId }: { datasetId: string }) {
       setDataset(await apiFetch<DatasetDetail>(`/datasets/${datasetId}`));
     } catch (caught) {
       setError(
-        caught instanceof ApiError
-          ? caught.message
-          : "This Dataset could not be refreshed. Please try again.",
+        errorMessage(caught, "This Dataset could not be refreshed. Please try again."),
       );
     } finally {
       setRefreshing(false);
@@ -152,9 +148,7 @@ export function DatasetLive({ datasetId }: { datasetId: string }) {
       router.refresh();
     } catch (caught) {
       setDeleteError(
-        caught instanceof ApiError
-          ? caught.message
-          : "This Dataset could not be deleted. Please try again.",
+        errorMessage(caught, "This Dataset could not be deleted. Please try again."),
       );
       if (caught instanceof ApiError && caught.code === "dataset_in_use") {
         await refresh();

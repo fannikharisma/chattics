@@ -20,7 +20,12 @@ import {
 import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
-import { ApiError, apiFetch } from "@/lib/api";
+import {
+  ApiError,
+  FALLBACK_MESSAGE,
+  apiFetch,
+  errorMessage,
+} from "@/lib/api";
 import type { ModelSettings, ModelTest } from "@/lib/types";
 
 import { PROVIDERS } from "./model-options";
@@ -124,11 +129,7 @@ export function ModelDialog({
       });
       setResult(response);
     } catch (error) {
-      setFormError(
-        error instanceof ApiError
-          ? error.message
-          : "Something went wrong. Please try again.",
-      );
+      setFormError(errorMessage(error));
     } finally {
       setTesting(false);
     }
@@ -155,7 +156,7 @@ export function ModelDialog({
       router.refresh();
     } catch (error) {
       if (!(error instanceof ApiError)) {
-        setFormError("Something went wrong. Please try again.");
+        setFormError(FALLBACK_MESSAGE);
         return;
       }
       if (error.code === "test_required") setResult(null);

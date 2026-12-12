@@ -33,7 +33,12 @@ import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
-import { ApiError, apiFetch } from "@/lib/api";
+import {
+  ApiError,
+  FALLBACK_MESSAGE,
+  apiFetch,
+  errorMessage,
+} from "@/lib/api";
 import { GRAINS, GRAIN_LABELS, PERIOD_CHOICES, kpiReading } from "@/lib/kpi-reading";
 import type {
   KpiDetail,
@@ -238,7 +243,7 @@ export function KpiWorkspace({
 
   function applyError(error: unknown) {
     if (!(error instanceof ApiError)) {
-      setFormError("Something went wrong. Please try again.");
+      setFormError(FALLBACK_MESSAGE);
       return;
     }
     let mapped = false;
@@ -316,11 +321,7 @@ export function KpiWorkspace({
       setDeleteOpen(false);
       router.push(KPIS_HREF);
     } catch (error) {
-      setDeleteBlocked(
-        error instanceof ApiError
-          ? error.message
-          : "Something went wrong. Please try again.",
-      );
+      setDeleteBlocked(errorMessage(error));
     } finally {
       setDeleting(false);
     }

@@ -9,7 +9,7 @@ import { MessageThread } from "@/components/app/message-thread";
 import { ResultTable } from "@/components/app/result-table";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { ApiError, apiFetch } from "@/lib/api";
+import { apiFetch, errorMessage } from "@/lib/api";
 import type {
   AskAnswer,
   ChatMessage,
@@ -163,11 +163,7 @@ export function ConversationWorkspace({
       return true;
     } catch (caught) {
       setFailedQuestion(question);
-      setError(
-        caught instanceof ApiError
-          ? caught.message
-          : "Something went wrong. Please try again.",
-      );
+      setError(errorMessage(caught));
       return false;
     } finally {
       setPending(false);
@@ -195,9 +191,7 @@ export function ConversationWorkspace({
       );
     } catch (caught) {
       setTableError(
-        caught instanceof ApiError
-          ? caught.message
-          : "The table could not be shown. Please try again.",
+        errorMessage(caught, "The table could not be shown. Please try again."),
       );
     } finally {
       setBusyTable(null);
@@ -227,11 +221,7 @@ export function ConversationWorkspace({
         ),
       );
     } catch (caught) {
-      setError(
-        caught instanceof ApiError
-          ? caught.message
-          : "Something went wrong. Please try again.",
-      );
+      setError(errorMessage(caught));
     }
   }
 

@@ -40,7 +40,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
-import { ApiError, apiFetch } from "@/lib/api";
+import { ApiError, FALLBACK_MESSAGE, apiFetch } from "@/lib/api";
 import type {
   SemanticColumn,
   SemanticTable,
@@ -246,7 +246,7 @@ export function SemanticWorkspace({
       setLeaveOpen(false);
       setPending(null);
       if (!(error instanceof ApiError)) {
-        setFormError("Something went wrong. Please try again.");
+        setFormError(FALLBACK_MESSAGE);
         return;
       }
       let mapped = false;

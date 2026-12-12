@@ -12,7 +12,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { ApiError, apiFetch } from "@/lib/api";
+import { apiFetch, errorMessage } from "@/lib/api";
 import type { Context, Tenant } from "@/lib/types";
 
 const LOAD_MESSAGE = "Tenants could not be loaded. Please try again.";
@@ -49,7 +49,7 @@ export function TenantPicker({
         if (!cancelled) setTenants(active);
       } catch (caught) {
         if (!cancelled) {
-          setError(caught instanceof ApiError ? caught.message : LOAD_MESSAGE);
+          setError(errorMessage(caught, LOAD_MESSAGE));
         }
       }
     })();
@@ -75,9 +75,7 @@ export function TenantPicker({
       onSelected(tenant.name);
     } catch (caught) {
       setError(
-        caught instanceof ApiError
-          ? caught.message
-          : "That Tenant could not be selected. Please try again.",
+        errorMessage(caught, "That Tenant could not be selected. Please try again."),
       );
       setTenants(null);
     } finally {

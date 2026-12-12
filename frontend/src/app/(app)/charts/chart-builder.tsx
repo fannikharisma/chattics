@@ -11,7 +11,7 @@ import { Button, buttonClasses } from "@/components/ui/button";
 import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
-import { ApiError, apiFetch } from "@/lib/api";
+import { ApiError, apiFetch, errorMessage } from "@/lib/api";
 import {
   chartTypeLabel,
   defaultChartConfig,
@@ -87,9 +87,7 @@ export function ChartBuilder({
       } catch (caught) {
         if (cancelled) return;
         setError(
-          caught instanceof ApiError
-            ? caught.message
-            : "This Chart could not be opened. Please try again.",
+          errorMessage(caught, "This Chart could not be opened. Please try again."),
         );
       } finally {
         if (!cancelled) setLoading(false);
@@ -135,9 +133,7 @@ export function ChartBuilder({
       setLive(data);
     } catch (caught) {
       setError(
-        caught instanceof ApiError
-          ? caught.message
-          : "This Dataset could not run. Please try again.",
+        errorMessage(caught, "This Dataset could not run. Please try again."),
       );
     } finally {
       setLoading(false);
@@ -152,9 +148,7 @@ export function ChartBuilder({
       setLive(await apiFetch<DatasetDetail>(`/datasets/${datasetId}`));
     } catch (caught) {
       setError(
-        caught instanceof ApiError
-          ? caught.message
-          : "This Dataset could not run. Please try again.",
+        errorMessage(caught, "This Dataset could not run. Please try again."),
       );
     } finally {
       setLoading(false);

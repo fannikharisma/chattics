@@ -28,7 +28,12 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { ApiError, apiFetch } from "@/lib/api";
+import {
+  ApiError,
+  FALLBACK_MESSAGE,
+  apiFetch,
+  errorMessage,
+} from "@/lib/api";
 import { roleLabel } from "@/lib/menus";
 import type { TenantUser } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -113,7 +118,7 @@ export function UserRowActions({ user }: { user: TenantUser }) {
         if (focus) form.setFocus(focus);
         else setFormError(error.message);
       } else {
-        setFormError("Something went wrong. Please try again.");
+        setFormError(FALLBACK_MESSAGE);
       }
       return false;
     } finally {
@@ -159,9 +164,10 @@ export function UserRowActions({ user }: { user: TenantUser }) {
       setNotice(`Reactivated ${user.full_name}.`);
     } catch (error) {
       setFormError(
-        error instanceof ApiError
-          ? error.message
-          : "That User could not be reactivated. Please try again.",
+        errorMessage(
+          error,
+          "That User could not be reactivated. Please try again.",
+        ),
       );
     } finally {
       setSaving(false);

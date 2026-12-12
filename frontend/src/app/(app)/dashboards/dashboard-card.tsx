@@ -7,7 +7,7 @@ import { ChartFrame } from "@/components/app/chart-frame";
 import { KpiCard } from "@/components/app/kpi-card";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
-import { ApiError, apiFetch } from "@/lib/api";
+import { apiFetch, errorMessage } from "@/lib/api";
 import {
   chartTypeLabel,
   singleNumberValue,
@@ -59,9 +59,7 @@ export function DashboardCard({
       .catch((caught) => {
         if (cancelled) return;
         setError(
-          caught instanceof ApiError
-            ? caught.message
-            : "This Chart could not run. Please try again.",
+          errorMessage(caught, "This Chart could not run. Please try again."),
         );
         onLoaded?.();
       });

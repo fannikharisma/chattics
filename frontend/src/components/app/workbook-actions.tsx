@@ -21,10 +21,9 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { ApiError, apiDownload, apiFetch } from "@/lib/api";
+import { ApiError, apiDownload, apiFetch, errorMessage } from "@/lib/api";
 import type { WorkbookImportResult, WorkbookIssue } from "@/lib/types";
 
-const FALLBACK = "Something went wrong. Please try again.";
 const FILENAME = "chattics-semantic-layer.xlsx";
 
 export function WorkbookActions({
@@ -45,7 +44,7 @@ export function WorkbookActions({
     try {
       await apiDownload("/semantic/workbook", FILENAME);
     } catch (caught) {
-      setError(caught instanceof ApiError ? caught.message : FALLBACK);
+      setError(errorMessage(caught));
     } finally {
       setDownloading(false);
     }
@@ -125,7 +124,7 @@ export function WorkbookUploadDialog({
       onOpenChange(false);
       onImported(imported);
     } catch (caught) {
-      setMessage(caught instanceof ApiError ? caught.message : FALLBACK);
+      setMessage(errorMessage(caught));
       setIssues(caught instanceof ApiError ? (caught.issues ?? []) : []);
       setUploading(false);
     }

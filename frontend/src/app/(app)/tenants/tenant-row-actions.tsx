@@ -34,7 +34,12 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { ApiError, apiFetch } from "@/lib/api";
+import {
+  ApiError,
+  FALLBACK_MESSAGE,
+  apiFetch,
+  errorMessage,
+} from "@/lib/api";
 import { announceTenantSelected } from "@/lib/context-events";
 import { monthYear } from "@/lib/format";
 import type { Context, Tenant } from "@/lib/types";
@@ -127,7 +132,7 @@ export function TenantRowActions({
         if (focus) form.setFocus(focus);
         else setFormError(error.message);
       } else {
-        setFormError("Something went wrong. Please try again.");
+        setFormError(FALLBACK_MESSAGE);
       }
       return false;
     } finally {
@@ -146,9 +151,10 @@ export function TenantRowActions({
       announceTenantSelected(tenant.name);
     } catch (error) {
       setWorkError(
-        error instanceof ApiError
-          ? error.message
-          : "That Tenant could not be selected. Please try again.",
+        errorMessage(
+          error,
+          "That Tenant could not be selected. Please try again.",
+        ),
       );
     } finally {
       setWorking(false);

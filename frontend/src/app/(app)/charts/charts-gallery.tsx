@@ -17,7 +17,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button, buttonClasses } from "@/components/ui/button";
-import { ApiError, apiFetch } from "@/lib/api";
+import { apiFetch, errorMessage } from "@/lib/api";
 import {
   chartTypeLabel,
   singleNumberValue,
@@ -52,9 +52,7 @@ export function ChartsGallery({ charts }: { charts: ChartSummary[] }) {
       router.refresh();
     } catch (caught) {
       setDeleteError(
-        caught instanceof ApiError
-          ? caught.message
-          : "This Chart could not be deleted. Please try again.",
+        errorMessage(caught, "This Chart could not be deleted. Please try again."),
       );
     } finally {
       setBusy(false);
@@ -158,9 +156,7 @@ function ChartPreview({
       .catch((caught) => {
         if (cancelled) return;
         setError(
-          caught instanceof ApiError
-            ? caught.message
-            : "This Chart could not run. Please try again.",
+          errorMessage(caught, "This Chart could not run. Please try again."),
         );
       });
     return () => {
