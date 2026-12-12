@@ -2,7 +2,7 @@
 
 import json
 from dataclasses import asdict, dataclass
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 from sqlalchemy import text
@@ -444,6 +444,32 @@ def test_long_question_is_trimmed_with_a_note(db):
     assert log["trimmed"] is True
     assert "'2024-12-05'" in log["query_text"]
     assert "'2026-12-05'" in log["query_text"]
+
+
+def test_changed_maximum_period_trims_the_ask_path(db):
+    seeded = seed(db)
+    db.execute(
+        text(
+            "insert into tenant_settings (tenant_id, maximum_period_days) "
+            "values (:tenant, 180)"
+        ),
+        {"tenant": seeded.tenant.id},
+    )
+    db.commit()
+    ai = FakeAI()
+    ai.period_days = 1825
+
+    answer, connector = ask(db, seeded, _LATE, ai=ai)
+
+    start = (_TODAY - timedelta(days=180)).isoformat()
+    assert answer.trimmed is True
+    assert "limited to the last 180 days" in answer.assumption
+    log = _logs(db, seeded)[0]
+    assert log["trimmed"] is True
+    assert log["period_days"] == 180
+    assert f"'{start}'" in log["query_text"]
+    assert f"'{_TODAY.isoformat()}'" in log["query_text"]
+    assert f"'{start}'" in connector.runs[0]
 
 
 # 5. The one retry
