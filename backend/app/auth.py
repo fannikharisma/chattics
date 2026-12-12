@@ -91,6 +91,8 @@ def get_current_identity(
     user = get_user_for_identity(session, user_id)
     if user is None or user.status != "active":
         raise _invalid_session()
+    request.state.user_id = user.id
+    request.state.tenant_id = user.tenant_id
     return user
 
 
@@ -133,6 +135,7 @@ def _resolve_tenant_context(
 
 
 def get_tenant_context(
+    request: Request,
     identity: UserRecord = Depends(get_current_identity),
     session: Session = Depends(get_session),
 ) -> TenantRecord:
@@ -146,14 +149,18 @@ def get_tenant_context(
     tenant = _resolve_tenant_context(identity, session, require_selection=True)
     if tenant is None:  # require_selection guarantees a Tenant
         raise _no_selected_tenant()
+    request.state.tenant_id = tenant.id
     return tenant
 
 
 def get_optional_tenant_context(
-    identity: UserRecord, session: Session
+    identity: UserRecord, request: Request, session: Session
 ) -> TenantRecord | None:
     """The Tenant shown by /api/context; a Platform Admin may have none yet."""
-    return _resolve_tenant_context(identity, session, require_selection=False)
+    tenant = _resolve_tenant_context(identity, session, require_selection=False)
+    if tenant is not None:
+        request.state.tenant_id = tenant.id
+    return tenant
 
 
 def require_platform_admin(

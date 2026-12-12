@@ -9,7 +9,7 @@ the token; every read comes from the users row.
 from typing import cast
 from uuid import UUID
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
@@ -83,16 +83,18 @@ def _tenant_disabled() -> AppError:
 
 @router.get("", response_model=ContextResponse)
 def read_context(
+    request: Request,
     identity: UserRecord = Depends(get_current_identity),
     session: Session = Depends(get_session),
 ) -> ContextResponse:
-    tenant = get_optional_tenant_context(identity, session)
+    tenant = get_optional_tenant_context(identity, request, session)
     return _context_response(identity, tenant)
 
 
 @router.put("/tenant", response_model=ContextResponse)
 def select_tenant(
     payload: SelectedTenantRequest,
+    request: Request,
     identity: UserRecord = Depends(require_platform_admin),
     session: Session = Depends(get_session),
 ) -> ContextResponse:
@@ -108,6 +110,7 @@ def select_tenant(
 
     set_selected_tenant(session, identity.id, tenant.id)
     session.commit()
+    request.state.tenant_id = tenant.id
     return _context_response(identity, tenant)
 
 

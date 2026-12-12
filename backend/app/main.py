@@ -1,5 +1,7 @@
 """Chattics API — the only authority. Feature routers arrive with their tickets."""
 
+import logging
+
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.exc import SQLAlchemyError
@@ -8,6 +10,7 @@ from sqlalchemy.orm import Session
 from app import repo
 from app.db import get_session
 from app.errors import AppError, register_error_handlers
+from app.middleware import RequestLogMiddleware
 from app.routers import (
     auth,
     charts,
@@ -24,8 +27,11 @@ from app.routers import (
     users,
 )
 
+logging.basicConfig(level=logging.INFO)
+
 app = FastAPI(title="Chattics API")
 
+app.add_middleware(RequestLogMiddleware)
 register_error_handlers(app)
 app.include_router(auth.router)
 app.include_router(query_log.router)
