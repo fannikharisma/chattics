@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  emptyChartConfig,
   singleNumberValue,
   toEChartsOption,
   type ChartConfig,
@@ -67,6 +68,16 @@ describe("toEChartsOption", () => {
 
   it("returns no chart option for a single number", () => {
     expect(toEChartsOption({ type: "single_number" }, columns, rows)).toBeNull();
+  });
+});
+
+describe("emptyChartConfig", () => {
+  it("defaults a single number to its first row", () => {
+    expect(emptyChartConfig("single_number")).toEqual({
+      type: "single_number",
+      number_mode: "first",
+    });
+    expect(emptyChartConfig("bar")).toEqual({ type: "bar" });
   });
 });
 
