@@ -7,7 +7,7 @@ import type { WorkbookIssue } from "./types";
 export const SESSION_COOKIE = "chattics_session";
 export const SESSION_MAX_AGE_SECONDS = 12 * 60 * 60;
 
-const UNKNOWN_MESSAGE = "Something went wrong. Please try again.";
+export const FALLBACK_MESSAGE = "Something went wrong. Please try again.";
 const UNREACHABLE_MESSAGE =
   "The server could not be reached. Please try again shortly.";
 
@@ -33,6 +33,14 @@ export class ApiError extends Error {
   }
 }
 
+/** The message to show a person for any caught value. */
+export function errorMessage(
+  caught: unknown,
+  fallback: string = FALLBACK_MESSAGE,
+): string {
+  return caught instanceof ApiError ? caught.message : fallback;
+}
+
 type ErrorEnvelope = {
   error?: {
     code?: string;
@@ -50,7 +58,7 @@ export async function readResponse<T>(response: Response): Promise<T> {
     throw new ApiError(
       response.status,
       body?.error?.code ?? "unknown",
-      body?.error?.message ?? UNKNOWN_MESSAGE,
+      body?.error?.message ?? FALLBACK_MESSAGE,
       body?.error?.fields,
       body?.error?.issues,
     );
