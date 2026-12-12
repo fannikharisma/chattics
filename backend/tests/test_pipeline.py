@@ -470,6 +470,7 @@ def test_changed_maximum_period_trims_the_ask_path(db):
     assert f"'{start}'" in log["query_text"]
     assert f"'{_TODAY.isoformat()}'" in log["query_text"]
     assert f"'{start}'" in connector.runs[0]
+    assert f"'{_TODAY.isoformat()}'" in connector.runs[0]
 
 
 # 5. The one retry
