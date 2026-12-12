@@ -69,10 +69,8 @@ export type WorkbookIssue = {
   suggestion: string | null;
 };
 
-export type WorkbookImportResult = {
-  tables: number;
-  kpis: number;
-};
+export type WorkbookImportResult =
+  components["schemas"]["WorkbookImportResponse"];
 
 export type DatasetSummary =
   components["schemas"]["DatasetSummaryResponse"];
