@@ -11,7 +11,7 @@ export type ChartConfig = {
   number_mode?: "first" | "total" | null;
 };
 
-/** The starting config for a type; a single number defaults to its first row. */
+/** The config for a newly chosen type; a single number starts at its first row. */
 export function defaultChartConfig(type: ChartType): ChartConfig {
   return type === "single_number"
     ? { type, number_mode: "first" }
