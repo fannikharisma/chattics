@@ -93,6 +93,7 @@ def seed_pipeline(
     name: str = "Pipeline Foods",
     connected: bool = True,
     model_status: str = "working",
+    structure: dict | None = None,
 ) -> PipelineSeed:
     """A Tenant ready to ask: connected Data Source, working model, one Conversation."""
     tenant_id = make_tenant(db, name)
@@ -111,7 +112,9 @@ def seed_pipeline(
             "tenant_id": tenant_id,
             "fields": json.dumps(_PIPELINE_FIELDS),
             "status": "connected" if connected else "not_connected",
-            "structure": json.dumps(_PIPELINE_STRUCTURE),
+            "structure": json.dumps(
+                _PIPELINE_STRUCTURE if structure is None else structure
+            ),
         },
     )
     db.execute(

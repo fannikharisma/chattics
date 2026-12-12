@@ -10,7 +10,6 @@ import uuid
 import pytest
 from sqlalchemy import text
 
-from app.briefing import AI_SEES_NO_ROWS
 from tests.conftest import (
     auth,
     make_platform_admin,
@@ -177,7 +176,7 @@ def test_kpi_reading_states_the_ai_sees_no_rows(client, db):
     )
 
     assert reading.status_code == 200, reading.text
-    assert AI_SEES_NO_ROWS in reading.json()["text"]
+    assert "The AI sees this text and never rows of data." in reading.json()["text"]
 
 
 # 2. Structural validation
