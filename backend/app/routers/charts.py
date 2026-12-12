@@ -15,12 +15,12 @@ from pydantic import BaseModel, Field
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.ai import AI, ChartSuggestion, ModelTarget, get_ai
+from app.ai import AI, ChartSuggestion, get_ai
 from app.auth import get_tenant_context, require_user
 from app.connectors import ConnectorFactory, get_connector_factory
-from app.crypto import decrypt
 from app.db import get_session
 from app.errors import AppError
+from app.model_target import model_target
 from app.repo import (
     ChartDetail,
     ChartSummary,
@@ -32,7 +32,6 @@ from app.repo import (
     delete_chart,
     get_chart,
     get_dataset_detail,
-    get_model_settings,
     list_charts,
     update_chart,
 )
@@ -177,24 +176,6 @@ def _fallback(columns: list[str]) -> ChartSuggestion:
     )
 
 
-def _target(session: Session, tenant_id: UUID) -> ModelTarget | None:
-    model = get_model_settings(session, tenant_id)
-    if (
-        model is None
-        or model.status != "working"
-        or not model.provider
-        or not model.model_name
-        or not model.api_key_encrypted
-    ):
-        return None
-    return ModelTarget(
-        provider=model.provider,
-        model_name=model.model_name,
-        address=model.address or "",
-        api_key=decrypt(model.api_key_encrypted),
-    )
-
-
 def _suggest(
     session: Session,
     tenant: TenantRecord,
@@ -203,7 +184,7 @@ def _suggest(
     ai: AI,
 ) -> tuple[dict[str, Any], str]:
     """One AI suggestion, or the deterministic fallback, always normalised."""
-    target = _target(session, tenant.id)
+    target = model_target(session, tenant.id)
     if target is not None:
         briefing = {
             "dataset": dataset.name,

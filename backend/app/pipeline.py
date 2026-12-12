@@ -23,8 +23,8 @@ from app.briefing import (
     kpi_default_period_days,
 )
 from app.connectors import ConnectorFactory
-from app.crypto import decrypt
 from app.errors import AppError
+from app.model_target import model_target
 from app.periods import resolve_period, substitute_period, trim_note
 from app.query_guard import ROW_CAP, guard_query
 from app.repo import (
@@ -36,7 +36,6 @@ from app.repo import (
     add_query_log,
     get_data_source,
     get_last_assistant_message,
-    get_model_settings,
     get_tenant_settings,
     list_kpis,
     load_semantic_layer,
@@ -102,21 +101,9 @@ def _ready(
     data_source = get_data_source(session, tenant.id)
     if data_source is None or data_source.status != "connected":
         raise AppError("data_source_not_connected", _DATA_SOURCE_MESSAGE, 409)
-    model = get_model_settings(session, tenant.id)
-    if (
-        model is None
-        or model.status != "working"
-        or model.provider is None
-        or model.model_name is None
-        or not model.api_key_encrypted
-    ):
+    target = model_target(session, tenant.id)
+    if target is None:
         raise AppError("model_not_configured", _MODEL_MESSAGE, 409)
-    target = ModelTarget(
-        provider=model.provider,
-        model_name=model.model_name,
-        address=model.address or "",
-        api_key=decrypt(model.api_key_encrypted),
-    )
     return data_source, target
 
 

@@ -14,12 +14,12 @@ from pydantic import BaseModel
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.ai import AI, LayoutSuggestion, ModelTarget, get_ai
+from app.ai import AI, LayoutSuggestion, get_ai
 from app.auth import get_tenant_context, require_user
-from app.crypto import decrypt
 from app.db import get_session
 from app.errors import AppError
 from app.layout import fallback_layout, valid_layout
+from app.model_target import model_target
 from app.repo import (
     DashboardDetail,
     DashboardItem,
@@ -32,7 +32,6 @@ from app.repo import (
     delete_dashboard,
     get_chart,
     get_dashboard,
-    get_model_settings,
     list_dashboards,
     move_dashboard_item,
     remove_dashboard_item,
@@ -149,24 +148,6 @@ def _detail(record: DashboardDetail) -> DashboardDetailResponse:
         name=record.name,
         updated_at=record.updated_at,
         items=[_item(item) for item in record.items],
-    )
-
-
-def _target(session: Session, tenant_id: UUID) -> ModelTarget | None:
-    model = get_model_settings(session, tenant_id)
-    if (
-        model is None
-        or model.status != "working"
-        or not model.provider
-        or not model.model_name
-        or not model.api_key_encrypted
-    ):
-        return None
-    return ModelTarget(
-        provider=model.provider,
-        model_name=model.model_name,
-        address=model.address or "",
-        api_key=decrypt(model.api_key_encrypted),
     )
 
 
@@ -416,7 +397,7 @@ def suggest_layout(
 
     explanation: str | None = None
     layout: list[tuple[UUID, str]] | None = None
-    target = _target(session, tenant.id)
+    target = model_target(session, tenant.id)
     if target is not None:
         briefing = {
             "dashboard": record.name,
