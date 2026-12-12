@@ -169,6 +169,7 @@ class TestListUsers:
 
         response = client.get("/api/users", headers=auth(token))
 
+        assert response.status_code == 200
         emails = {u["email"] for u in response.json()}
         assert "outsider@contoso.test" not in emails
         assert _ADMIN in emails
@@ -177,10 +178,9 @@ class TestListUsers:
 class TestDeactivateReactivate:
     def test_deactivated_user_cannot_sign_in(self, client, db):
         tenant_id, token = _seed_admin(client, db)
-        user = _add(client, token, email="sam@northwind.test").json()
-        db_user_id = UUID(user["id"])
+        user_id = UUID(_add(client, token, email="sam@northwind.test").json()["id"])
 
-        assert _patch(client, token, db_user_id, status="deactivated").status_code == 200
+        assert _patch(client, token, user_id, status="deactivated").status_code == 200
 
         response = client.post(
             "/api/auth/sign-in",
@@ -322,6 +322,20 @@ class TestPermissions:
         assert _one(
             db, "select count(*) as n from users where tenant_id = :t", t=tenant_id
         ).n == 2
+
+    def test_cannot_edit_another_tenants_user(self, client, db):
+        _, token = _seed_admin(client, db)
+        outsider_id = make_user(
+            db, make_tenant(db, "Contoso"), "user", "outsider@contoso.test"
+        )
+
+        response = _patch(client, token, outsider_id, status="deactivated")
+
+        assert response.status_code == 404
+        assert response.json()["error"]["code"] == "not_found"
+        assert _one(
+            db, "select status from users where id = :u", u=outsider_id
+        ).status == "active"
 
     def test_platform_admin_uses_selected_tenant(self, client, db):
         tenant_a = make_tenant(db, "Northwind Foods")
