@@ -38,7 +38,7 @@ from datetime import datetime
 from typing import Literal, cast
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
@@ -182,6 +182,7 @@ def list_tenants(
 @router.post("", response_model=TenantResponse, status_code=201)
 def create_tenant(
     payload: TenantCreateRequest,
+    request: Request,
     _identity: UserRecord = Depends(require_platform_admin),
     session: Session = Depends(get_session),
 ) -> TenantResponse:
@@ -194,18 +195,21 @@ def create_tenant(
     except Exception:
         session.rollback()
         raise
+    request.state.tenant_id = tenant.id
     return _tenant_response(tenant)
 
 
 @router.get("/{tenant_id}", response_model=TenantResponse)
 def tenant_details(
     tenant_id: UUID,
+    request: Request,
     _identity: UserRecord = Depends(require_platform_admin),
     session: Session = Depends(get_session),
 ) -> TenantResponse:
     tenant = get_tenant_summary(session, tenant_id)
     if tenant is None:
         raise _not_found()
+    request.state.tenant_id = tenant.id
     return _tenant_response(tenant)
 
 
@@ -213,10 +217,14 @@ def tenant_details(
 def edit_tenant(
     tenant_id: UUID,
     payload: TenantUpdateRequest,
+    request: Request,
     _identity: UserRecord = Depends(require_platform_admin),
     session: Session = Depends(get_session),
 ) -> TenantResponse:
     name, email = _validate_tenant_changes(payload)
+    if get_tenant_summary(session, tenant_id) is None:
+        raise _not_found()
+    request.state.tenant_id = tenant_id
     if get_tenant_summary(session, tenant_id) is None:
         raise _not_found()
 

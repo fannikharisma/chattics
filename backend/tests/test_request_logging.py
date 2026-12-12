@@ -92,6 +92,21 @@ def test_failed_request_logs_status(
     assert match["user"] == "-"
 
 
+def test_platform_admin_tenant_route_logs_the_target_tenant(
+    client: TestClient, db: Session, caplog: object
+) -> None:
+    tenant_id = make_tenant(db)
+    make_platform_admin(db)
+    token = signin(client, "platform", "platform@chattics.test")
+
+    with caplog.at_level(logging.INFO, logger=_LOG_NAME):
+        response = client.get(f"/api/tenants/{tenant_id}", headers=auth(token))
+
+    assert response.status_code == 200
+    match = _line_for(caplog, f"/api/tenants/{tenant_id}")
+    assert match["tenant"] == str(tenant_id)
+
+
 def test_line_never_contains_token_email_or_body(
     client: TestClient, db: Session, caplog: object
 ) -> None:

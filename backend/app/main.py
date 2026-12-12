@@ -27,7 +27,8 @@ from app.routers import (
     users,
 )
 
-logging.basicConfig(level=logging.INFO)
+logging.basicConfig(level=logging.WARNING)
+logging.getLogger("app").setLevel(logging.INFO)
 
 app = FastAPI(title="Chattics API")
 
