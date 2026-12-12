@@ -363,7 +363,7 @@ def test_relative_period_moves_forward(
     client, db, settings, fake_connector, monkeypatch
 ):
     first_day = date(2026, 1, 10)
-    monkeypatch.setattr("app.routers.datasets._today", lambda: first_day)
+    monkeypatch.setattr("app.routers.datasets.today", lambda: first_day)
     _, token, answer = _answered(client, db, settings)
     saved = _save(client, token, answer["message_id"], "Late deliveries")
     dataset_id = saved.json()["id"]
@@ -380,7 +380,7 @@ def test_relative_period_moves_forward(
     )
 
     later = first_day + timedelta(days=30)
-    monkeypatch.setattr("app.routers.datasets._today", lambda: later)
+    monkeypatch.setattr("app.routers.datasets.today", lambda: later)
     assert _detail(client, token, dataset_id).status_code == 200
     second = _DATE_RANGE.search(fake_connector.runs[-1])
     assert second is not None

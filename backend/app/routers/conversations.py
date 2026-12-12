@@ -4,7 +4,7 @@ Every lookup is Tenant-scoped and owner-scoped inside ``repo``. A Conversation
 that is not the caller's is a 404, never a 403, so nothing leaks.
 """
 
-from datetime import date, datetime
+from datetime import datetime
 from typing import Any, Literal
 from uuid import UUID
 
@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.ai import AI, ChartSuggestion, get_ai
 from app.auth import get_tenant_context, require_user
+from app.clock import today
 from app.connectors import ConnectorFactory, get_connector_factory
 from app.db import get_session
 from app.errors import AppError
@@ -255,7 +256,7 @@ def ask_question(
             question,
             ai=ai,
             connector_factory=connector_factory,
-            today=date.today(),
+            today=today(),
         )
     )
 

@@ -258,7 +258,7 @@ def test_relative_period_moves_forward(
     client, db, settings, fake_connector, monkeypatch
 ):
     first_day = date(2026, 1, 10)
-    monkeypatch.setattr("app.routers.charts._today", lambda: first_day)
+    monkeypatch.setattr("app.routers.charts.today", lambda: first_day)
     _, token, _, dataset = _seeded(client, db, settings)
     created = _chart(client, token, dataset["id"])
     chart_id = created.json()["id"]
@@ -271,7 +271,7 @@ def test_relative_period_moves_forward(
     assert first is not None
 
     later = first_day + timedelta(days=30)
-    monkeypatch.setattr("app.routers.charts._today", lambda: later)
+    monkeypatch.setattr("app.routers.charts.today", lambda: later)
     assert (
         client.get(f"/api/charts/{chart_id}/data", headers=auth(token)).status_code
         == 200

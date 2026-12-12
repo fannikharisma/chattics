@@ -6,7 +6,6 @@ the AI is only asked for a type suggestion, never for data.
 """
 
 import re
-from datetime import date
 from typing import Any, Literal
 from uuid import UUID
 
@@ -17,6 +16,7 @@ from sqlalchemy.orm import Session
 
 from app.ai import AI, ChartSuggestion, get_ai
 from app.auth import get_tenant_context, require_user
+from app.clock import today
 from app.connectors import ConnectorFactory, get_connector_factory
 from app.db import get_session
 from app.errors import AppError
@@ -103,10 +103,6 @@ class ChartSuggestionResponse(BaseModel):
 
 class ChartDeleteResponse(BaseModel):
     removed_from: list[str]
-
-
-def _today() -> date:
-    return date.today()
 
 
 def _invalid(message: str) -> AppError:
@@ -220,7 +216,7 @@ def _columns(
         dataset.query_template,
         dataset.period_days,
         connector_factory=connector_factory,
-        today=_today(),
+        today=today(),
     )
     return live.columns
 
@@ -364,7 +360,7 @@ def read_chart_data(
         dataset.query_template,
         dataset.period_days,
         connector_factory=connector_factory,
-        today=_today(),
+        today=today(),
     )
     return ChartDataResponse(
         columns=live.columns,

@@ -4,7 +4,7 @@ Every lookup is Tenant-scoped and owner-scoped inside ``repo``. A Dataset that
 is not the caller's is a 404. The Query template never leaves the backend.
 """
 
-from datetime import date, datetime
+from datetime import datetime
 from typing import Any
 from uuid import UUID
 
@@ -14,6 +14,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.auth import get_tenant_context, require_user
+from app.clock import today
 from app.connectors import ConnectorFactory, get_connector_factory
 from app.db import get_session
 from app.errors import AppError
@@ -87,10 +88,6 @@ class DatasetDetailResponse(BaseModel):
     columns: list[str]
     rows: list[list[Any]]
     row_count: int
-
-
-def _today() -> date:
-    return date.today()
 
 
 def _summary(record: DatasetDetail) -> DatasetSummaryResponse:
@@ -213,7 +210,7 @@ def read_dataset(
         record.query_template,
         record.period_days,
         connector_factory=connector_factory,
-        today=_today(),
+        today=today(),
     )
     record_dataset_query_text(
         session, tenant.id, record.id, identity.id, live.query_text
