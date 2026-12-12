@@ -11,8 +11,9 @@ from datetime import date, timedelta
 import pytest
 from sqlalchemy import text
 
-from app.connectors import get_connector_factory
+from app.connectors import SUPPORTED_ENGINE, get_connector_factory
 from app.connectors.fake import FakeConnector
+from app.errors import AppError
 from app.main import app
 from tests.conftest import auth, make_tenant, seed_pipeline, signin_as
 
@@ -45,10 +46,14 @@ def _answer(client, token, conversation, question):
 
 
 def _use_connector(connector):
-    """Swap the connector for one test, keeping the same factory boundary."""
-    app.dependency_overrides[get_connector_factory] = lambda: (
-        lambda fields: connector
-    )
+    """Swap the connector for one test, keeping the factory's engine check."""
+
+    def factory(fields):
+        if fields.get("engine", "").strip() != SUPPORTED_ENGINE:
+            raise AppError("unknown_engine", "This engine is not available yet.", 400)
+        return connector
+
+    app.dependency_overrides[get_connector_factory] = lambda: factory
 
 
 def _insert_kpi(db, tenant_id, **overrides) -> None:
@@ -386,7 +391,22 @@ def test_briefing_carries_structure_not_rows(client, db, settings, fake_ai):
     }
     assert briefing["question"] == _LATE
     assert briefing["dialect"] == "bigquery"
+    assert briefing["today"] == date.today().isoformat()
     assert briefing["maximum_period_days"] == 730
+    assert {table["name"] for table in briefing["tables"]} == {
+        "dim_vendor",
+        "fact_monthly_po",
+        "fact_monthly_forecast",
+    }
+    assert set(briefing["tables"][0]) == {
+        "name",
+        "meaning",
+        "grain",
+        "columns",
+        "joins",
+    }
+    assert briefing["kpis"] == []
+    assert '"rows"' not in rendered
     assert "Northwind Traders" not in rendered
     assert "Globex" not in rendered
 
@@ -426,16 +446,20 @@ def test_default_period_comes_from_the_question(
     assert fake_ai.answer_calls[0]["default_period_days"] == days
 
 
+@pytest.mark.parametrize(
+    ("grain", "own", "days"),
+    [("monthly", None, 365), ("daily", None, 90), ("monthly", 1825, 730)],
+)
 def test_kpi_default_period_prefers_its_own_then_its_grain(
-    client, db, settings, fake_ai
+    client, db, settings, fake_ai, grain, own, days
 ):
     seeded = seed_pipeline(db, settings)
-    _insert_kpi(db, seeded.tenant.id, default_period_days=None)
+    _insert_kpi(db, seeded.tenant.id, grain=grain, default_period_days=own)
     token = signin_as(db, client, seeded.user.id)
 
     _answer(client, token, seeded.conversation.id, "forecast accuracy for the last year")
 
-    assert fake_ai.answer_calls[0]["kpis"][0]["default_period_days"] == 365
+    assert fake_ai.answer_calls[0]["kpis"][0]["default_period_days"] == days
 
 
 def test_kpi_is_rendered_as_plain_sentences(client, db, settings, fake_ai):
@@ -512,7 +536,10 @@ def test_long_question_is_trimmed_with_a_note(client, db, settings, fake_ai):
     today = date.today()
     start = (today - timedelta(days=730)).isoformat()
     assert answer["trimmed"] is True
-    assert "limited to the last 730 days" in answer["assumption"]
+    assert answer["assumption"].endswith(
+        "This Question covers more time than your company allows, so the data "
+        "was limited to the last 730 days."
+    )
     log = _logs(db, seeded.conversation.id)[0]
     assert log["trimmed"] is True
     assert f"'{start}'" in log["query_text"]
@@ -746,6 +773,9 @@ def test_semantic_layer_reaches_the_briefing(client, db, settings, fake_ai):
 
     tables = fake_ai.answer_calls[0]["tables"]
     assert tables[0]["name"] == "plant_master"
+    assert tables[0]["grain"] == "one row per plant"
+    assert set(tables[0]) == {"name", "meaning", "grain", "columns", "joins"}
+    assert set(tables[0]["columns"][0]) == {"name", "meaning"}
     assert tables[0]["columns"][1]["meaning"] == "The plant's display name"
     assert [table["name"] for table in tables] == ["plant_master"]
 
