@@ -14,7 +14,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { ApiError, apiFetch } from "@/lib/api";
 import {
   chartTypeLabel,
-  emptyChartConfig,
+  defaultChartConfig,
   singleNumberValue,
   toEChartsOption,
   type ChartConfig,
@@ -43,7 +43,7 @@ export function ChartBuilder({
   const [datasets, setDatasets] = useState<DatasetSummary[] | null>(null);
   const [datasetId, setDatasetId] = useState("");
   const [name, setName] = useState("");
-  const [config, setConfig] = useState<ChartConfig>(emptyChartConfig("bar"));
+  const [config, setConfig] = useState<ChartConfig>(defaultChartConfig("bar"));
   const [suggestion, setSuggestion] = useState<ChartSuggestion | null>(null);
   const [live, setLive] = useState<DatasetDetail | null>(null);
   const [loading, setLoading] = useState(true);
@@ -165,7 +165,7 @@ export function ChartBuilder({
     setConfig(
       suggestion?.config.type === type
         ? { ...suggestion.config }
-        : emptyChartConfig(type),
+        : defaultChartConfig(type),
     );
   }
 

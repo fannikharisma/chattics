@@ -12,7 +12,7 @@ export type ChartConfig = {
 };
 
 /** The starting config for a type; a single number defaults to its first row. */
-export function emptyChartConfig(type: ChartType): ChartConfig {
+export function defaultChartConfig(type: ChartType): ChartConfig {
   return type === "single_number"
     ? { type, number_mode: "first" }
     : { type };

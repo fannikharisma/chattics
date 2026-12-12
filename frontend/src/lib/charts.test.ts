@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  emptyChartConfig,
+  defaultChartConfig,
   singleNumberValue,
   toEChartsOption,
   type ChartConfig,
@@ -71,13 +71,13 @@ describe("toEChartsOption", () => {
   });
 });
 
-describe("emptyChartConfig", () => {
+describe("defaultChartConfig", () => {
   it("defaults a single number to its first row", () => {
-    expect(emptyChartConfig("single_number")).toEqual({
+    expect(defaultChartConfig("single_number")).toEqual({
       type: "single_number",
       number_mode: "first",
     });
-    expect(emptyChartConfig("bar")).toEqual({ type: "bar" });
+    expect(defaultChartConfig("bar")).toEqual({ type: "bar" });
   });
 });
 
