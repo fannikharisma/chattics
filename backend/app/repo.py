@@ -954,22 +954,16 @@ class QueryLogPage:
     askers: list[QueryLogAsker]
 
 
-def list_query_log(
-    session: Session,
+def _query_log_filters(
     tenant_id: UUID,
-    *,
     search: str | None,
     user_id: UUID | None,
     verdict: str,
     result: str,
     limit: int,
     offset: int,
-) -> QueryLogPage:
-    """One page of the Tenant's log, newest first, plus filter options.
-
-    ``count(*) over ()`` returns the filtered total with the page, so the list
-    is one query. The askers query is small and uses indexed columns.
-    """
+) -> tuple[str, dict[str, Any]]:
+    """Build the WHERE clause and parameters for one filtered page."""
     conditions = ["q.tenant_id = :tenant_id"]
     params: dict[str, Any] = {
         "tenant_id": tenant_id,
@@ -989,27 +983,12 @@ def list_query_log(
     if result != "all":
         conditions.append("q.result = :result")
         params["result"] = result
+    return " and ".join(conditions), params
 
+
+def _query_log_askers(session: Session, tenant_id: UUID) -> list[QueryLogAsker]:
+    """People who have at least one log entry, for the filter menu."""
     rows = session.execute(
-        text(
-            """
-            select q.id, q.created_at, q.question, q.verdict, q.result,
-                   q.user_id as asked_by_id,
-                   u.full_name as asked_by_name, u.role as asked_by_role,
-                   count(*) over () as total
-            from query_log q
-            join users u on u.id = q.user_id
-            where """
-            + " and ".join(conditions)
-            + """
-            order by q.created_at desc, q.id desc
-            limit :limit offset :offset
-            """
-        ),
-        params,
-    ).mappings().all()
-
-    askers = session.execute(
         text(
             """
             select u.id, u.full_name as name, u.role
@@ -1022,6 +1001,46 @@ def list_query_log(
             """
         ),
         {"tenant_id": tenant_id},
+    ).mappings()
+    return [QueryLogAsker(**dict(row)) for row in rows]
+
+
+def list_query_log(
+    session: Session,
+    tenant_id: UUID,
+    *,
+    search: str | None,
+    user_id: UUID | None,
+    verdict: str,
+    result: str,
+    limit: int,
+    offset: int,
+) -> QueryLogPage:
+    """One page of the Tenant's log, newest first, plus filter options.
+
+    ``count(*) over ()`` returns the filtered total with the page, so the list
+    is one query. The askers query is small and uses indexed columns.
+    """
+    where, params = _query_log_filters(
+        tenant_id, search, user_id, verdict, result, limit, offset
+    )
+    rows = session.execute(
+        text(
+            """
+            select q.id, q.created_at, q.question, q.verdict, q.result,
+                   q.user_id as asked_by_id,
+                   u.full_name as asked_by_name, u.role as asked_by_role,
+                   count(*) over () as total
+            from query_log q
+            join users u on u.id = q.user_id
+            where """
+            + where
+            + """
+            order by q.created_at desc, q.id desc
+            limit :limit offset :offset
+            """
+        ),
+        params,
     ).mappings().all()
 
     return QueryLogPage(
@@ -1039,7 +1058,7 @@ def list_query_log(
             for row in rows
         ],
         total=int(rows[0]["total"]) if rows else 0,
-        askers=[QueryLogAsker(**dict(row)) for row in askers],
+        askers=_query_log_askers(session, tenant_id),
     )
 
 
@@ -1665,6 +1684,91 @@ def count_kpis(session: Session, tenant_id: UUID) -> int:
     ).scalar_one()
 
 
+def _semantic_table_status(
+    meaning: str, grain: str, columns: list[tuple[UUID, str]]
+) -> str:
+    """A table is described only when it and every column carry meaning."""
+    complete = _meaning_is_set(meaning) and _meaning_is_set(grain)
+    if complete and all(_meaning_is_set(value) for _, value in columns):
+        return "described"
+    return "needs_work"
+
+
+def _update_semantic_columns(
+    session: Session,
+    tenant_id: UUID,
+    table_id: UUID,
+    columns: list[tuple[UUID, str]],
+) -> None:
+    if not columns:
+        return
+    session.execute(
+        text(
+            """
+            update sl_columns as c
+            set meaning = v.meaning
+            from unnest(
+                cast(:column_ids as uuid[]), cast(:meanings as text[])
+            ) as v(id, meaning)
+            where c.tenant_id = :tenant_id
+              and c.sl_table_id = :table_id
+              and c.id = v.id
+            """
+        ),
+        {
+            "tenant_id": tenant_id,
+            "table_id": table_id,
+            "column_ids": [column_id for column_id, _ in columns],
+            "meanings": [value for _, value in columns],
+        },
+    )
+
+
+def _replace_semantic_joins(
+    session: Session,
+    tenant_id: UUID,
+    table_name: str,
+    joins: list[SemanticJoinWrite],
+) -> None:
+    session.execute(
+        text(
+            """
+            delete from sl_relationships
+            where tenant_id = :tenant_id and from_table = :from_table
+            """
+        ),
+        {"tenant_id": tenant_id, "from_table": table_name},
+    )
+    if not joins:
+        return
+    session.execute(
+        text(
+            """
+            insert into sl_relationships
+                (tenant_id, from_table, from_columns, to_table, to_columns)
+            select :tenant_id, :from_table,
+                   j.from_columns, j.to_table, j.to_columns
+            from jsonb_to_recordset(cast(:joins as jsonb))
+                 as j(from_columns text[], to_table text, to_columns text[])
+            """
+        ),
+        {
+            "tenant_id": tenant_id,
+            "from_table": table_name,
+            "joins": json.dumps(
+                [
+                    {
+                        "from_columns": list(join.from_columns),
+                        "to_table": join.to_table,
+                        "to_columns": list(join.to_columns),
+                    }
+                    for join in joins
+                ]
+            ),
+        },
+    )
+
+
 def replace_semantic_table(
     session: Session,
     tenant_id: UUID,
@@ -1680,13 +1784,7 @@ def replace_semantic_table(
 
     Four set-based statements, all Tenant filtered. The caller commits.
     """
-    status = (
-        "described"
-        if _meaning_is_set(meaning)
-        and _meaning_is_set(grain)
-        and all(_meaning_is_set(value) for _, value in columns)
-        else "needs_work"
-    )
+    status = _semantic_table_status(meaning, grain, columns)
     session.execute(
         text(
             """
@@ -1703,63 +1801,8 @@ def replace_semantic_table(
             "status": status,
         },
     )
-    if columns:
-        session.execute(
-            text(
-                """
-                update sl_columns as c
-                set meaning = v.meaning
-                from unnest(
-                    cast(:column_ids as uuid[]), cast(:meanings as text[])
-                ) as v(id, meaning)
-                where c.tenant_id = :tenant_id
-                  and c.sl_table_id = :table_id
-                  and c.id = v.id
-                """
-            ),
-            {
-                "tenant_id": tenant_id,
-                "table_id": table_id,
-                "column_ids": [column_id for column_id, _ in columns],
-                "meanings": [value for _, value in columns],
-            },
-        )
-    session.execute(
-        text(
-            """
-            delete from sl_relationships
-            where tenant_id = :tenant_id and from_table = :from_table
-            """
-        ),
-        {"tenant_id": tenant_id, "from_table": table_name},
-    )
-    if joins:
-        session.execute(
-            text(
-                """
-                insert into sl_relationships
-                    (tenant_id, from_table, from_columns, to_table, to_columns)
-                select :tenant_id, :from_table,
-                       j.from_columns, j.to_table, j.to_columns
-                from jsonb_to_recordset(cast(:joins as jsonb))
-                     as j(from_columns text[], to_table text, to_columns text[])
-                """
-            ),
-            {
-                "tenant_id": tenant_id,
-                "from_table": table_name,
-                "joins": json.dumps(
-                    [
-                        {
-                            "from_columns": list(join.from_columns),
-                            "to_table": join.to_table,
-                            "to_columns": list(join.to_columns),
-                        }
-                        for join in joins
-                    ]
-                ),
-            },
-        )
+    _update_semantic_columns(session, tenant_id, table_id, columns)
+    _replace_semantic_joins(session, tenant_id, table_name, joins)
 
 
 def kpi_name_taken(
@@ -2171,27 +2214,10 @@ def list_workbook_columns(
     ]
 
 
-def list_kpi_export_details(
+def _kpi_input_map(
     session: Session, tenant_id: UUID
-) -> list[KpiDetailRecord]:
-    """Every KPI with inputs and rules, shaped for the workbook.
-
-    Three queries whatever the KPI count. ``source_name`` is the workbook
-    Source: ``table.column`` for a column input, the KPI name otherwise.
-    """
-    rows = session.execute(
-        text(
-            """
-            select id, name, also_called, description, grain, time_column,
-                   formula, default_period_days, unit
-            from kpis
-            where tenant_id = :tenant_id
-            order by lower(name)
-            """
-        ),
-        {"tenant_id": tenant_id},
-    ).mappings().all()
-
+) -> dict[UUID, list[KpiInputRecord]]:
+    """Inputs grouped by KPI, with the workbook Source name resolved."""
     inputs: dict[UUID, list[KpiInputRecord]] = {}
     for item in session.execute(
         text(
@@ -2229,7 +2255,11 @@ def list_kpi_export_details(
                 source_name=item["source_name"],
             )
         )
+    return inputs
 
+
+def _kpi_rule_map(session: Session, tenant_id: UUID) -> dict[UUID, list[str]]:
+    """Rules grouped by KPI, in their saved order."""
     rules: dict[UUID, list[str]] = {}
     for item in session.execute(
         text(
@@ -2243,6 +2273,31 @@ def list_kpi_export_details(
         {"tenant_id": tenant_id},
     ).mappings():
         rules.setdefault(item["kpi_id"], []).append(item["rule"])
+    return rules
+
+
+def list_kpi_export_details(
+    session: Session, tenant_id: UUID
+) -> list[KpiDetailRecord]:
+    """Every KPI with inputs and rules, shaped for the workbook.
+
+    Three queries whatever the KPI count. ``source_name`` is the workbook
+    Source: ``table.column`` for a column input, the KPI name otherwise.
+    """
+    rows = session.execute(
+        text(
+            """
+            select id, name, also_called, description, grain, time_column,
+                   formula, default_period_days, unit
+            from kpis
+            where tenant_id = :tenant_id
+            order by lower(name)
+            """
+        ),
+        {"tenant_id": tenant_id},
+    ).mappings().all()
+    inputs = _kpi_input_map(session, tenant_id)
+    rules = _kpi_rule_map(session, tenant_id)
 
     return [
         KpiDetailRecord(
