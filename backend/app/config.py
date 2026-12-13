@@ -20,9 +20,22 @@ _AI_POSITIVE_WHOLE_NUMBERS = (
     "ai_test_timeout_seconds",
     "ai_chart_max_tokens",
     "ai_layout_max_tokens",
+    "ai_retry_max_tokens",
 )
 _TRUE_FLAGS = {"true"}
 _FALSE_FLAGS = {"false"}
+
+
+def _boolean(value: Any, name: str) -> bool:
+    """Parse a true/false environment flag and name the variable on failure."""
+    if isinstance(value, bool):
+        return value
+    text = str(value).strip().lower()
+    if text in _TRUE_FLAGS:
+        return True
+    if text in _FALSE_FLAGS:
+        return False
+    raise ValueError(f"{name} must be true or false; got {value!r}.")
 
 
 def _whole_number(value: Any, name: str, minimum: int) -> int:
@@ -63,6 +76,10 @@ class Settings(BaseSettings):
     ai_layout_max_tokens: int = 4096
     ai_json_mode: bool = True
     ai_num_retries: int = 0
+    # One retry with more room, and JSON mode off by default, when a reasoning
+    # model returns no answer text because it hit its output-token cap.
+    ai_retry_max_tokens: int = 16384
+    ai_retry_json_mode: bool = False
 
     @field_validator(*_AI_POSITIVE_WHOLE_NUMBERS, mode="before")
     @classmethod
@@ -76,17 +93,10 @@ class Settings(BaseSettings):
         # limits above must be at least 1.
         return _whole_number(value, info.field_name.upper(), minimum=0)
 
-    @field_validator("ai_json_mode", mode="before")
+    @field_validator("ai_json_mode", "ai_retry_json_mode", mode="before")
     @classmethod
-    def _json_mode_flag(cls, value: Any) -> bool:
-        if isinstance(value, bool):
-            return value
-        text = str(value).strip().lower()
-        if text in _TRUE_FLAGS:
-            return True
-        if text in _FALSE_FLAGS:
-            return False
-        raise ValueError(f"AI_JSON_MODE must be true or false; got {value!r}.")
+    def _boolean_flag(cls, value: Any, info: ValidationInfo) -> bool:
+        return _boolean(value, info.field_name.upper())
 
 
 @lru_cache

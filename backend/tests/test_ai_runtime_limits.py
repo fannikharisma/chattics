@@ -17,9 +17,14 @@ _AI_ENV = (
     "AI_LAYOUT_MAX_TOKENS",
     "AI_JSON_MODE",
     "AI_NUM_RETRIES",
+    "AI_RETRY_MAX_TOKENS",
+    "AI_RETRY_JSON_MODE",
 )
+_BOOLEAN_ENV = ("AI_JSON_MODE", "AI_RETRY_JSON_MODE")
 _INTEGER_ENV = tuple(
-    name for name in _AI_ENV if name not in ("AI_JSON_MODE", "AI_NUM_RETRIES")
+    name
+    for name in _AI_ENV
+    if name not in (*_BOOLEAN_ENV, "AI_NUM_RETRIES")
 )
 
 _REQUIRED = {
@@ -50,6 +55,14 @@ def test_ai_limits_default_to_reasoning_model_sizes() -> None:
     assert settings.ai_layout_max_tokens == 4096
     assert settings.ai_json_mode is True
     assert settings.ai_num_retries == 0
+    assert settings.ai_retry_max_tokens == 16384
+    assert settings.ai_retry_json_mode is False
+
+
+def test_retry_budget_is_larger_than_the_first_answer_budget() -> None:
+    settings = _settings()
+
+    assert settings.ai_retry_max_tokens > settings.ai_answer_max_tokens
 
 
 @pytest.mark.parametrize("name", _INTEGER_ENV)
@@ -87,22 +100,24 @@ def test_bad_retry_count_names_the_variable(
     assert "AI_NUM_RETRIES" in str(caught.value)
 
 
+@pytest.mark.parametrize("name", _BOOLEAN_ENV)
 @pytest.mark.parametrize("value", ["true", "false"])
-def test_json_mode_reads_a_boolean(
-    monkeypatch: pytest.MonkeyPatch, value: str
+def test_flags_read_a_boolean(
+    monkeypatch: pytest.MonkeyPatch, name: str, value: str
 ) -> None:
-    monkeypatch.setenv("AI_JSON_MODE", value)
+    monkeypatch.setenv(name, value)
 
-    assert _settings().ai_json_mode is (value == "true")
+    assert getattr(_settings(), name.lower()) is (value == "true")
 
 
+@pytest.mark.parametrize("name", _BOOLEAN_ENV)
 @pytest.mark.parametrize("value", ["maybe", "2"])
-def test_bad_json_mode_names_the_variable(
-    monkeypatch: pytest.MonkeyPatch, value: str
+def test_bad_flag_names_the_variable(
+    monkeypatch: pytest.MonkeyPatch, name: str, value: str
 ) -> None:
-    monkeypatch.setenv("AI_JSON_MODE", value)
+    monkeypatch.setenv(name, value)
 
     with pytest.raises(ValidationError) as caught:
         _settings()
 
-    assert "AI_JSON_MODE" in str(caught.value)
+    assert name in str(caught.value)
