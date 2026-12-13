@@ -21,8 +21,22 @@ _AI_POSITIVE_WHOLE_NUMBERS = (
     "ai_chart_max_tokens",
     "ai_layout_max_tokens",
 )
-_TRUE = {"true", "1", "yes", "on"}
-_FALSE = {"false", "0", "no", "off"}
+_TRUE_FLAGS = {"true"}
+_FALSE_FLAGS = {"false"}
+
+
+def _whole_number(value: Any, name: str, minimum: int) -> int:
+    """Parse an environment value and reject anything below ``minimum``."""
+    number = value
+    if isinstance(number, str):
+        try:
+            number = int(number.strip())
+        except ValueError:
+            pass
+    if isinstance(number, bool) or not isinstance(number, int) or number < minimum:
+        floor = "a positive" if minimum else "zero or a positive"
+        raise ValueError(f"{name} must be {floor} whole number; got {value!r}.")
+    return number
 
 
 class Settings(BaseSettings):
@@ -53,46 +67,24 @@ class Settings(BaseSettings):
     @field_validator(*_AI_POSITIVE_WHOLE_NUMBERS, mode="before")
     @classmethod
     def _positive_whole_number(cls, value: Any, info: ValidationInfo) -> int:
-        name = info.field_name.upper()
-        number = value
-        if isinstance(number, str):
-            try:
-                number = int(number.strip())
-            except ValueError:
-                pass
-        if isinstance(number, bool) or not isinstance(number, int) or number < 1:
-            raise ValueError(
-                f"{name} must be a positive whole number; got {value!r}."
-            )
-        return number
+        return _whole_number(value, info.field_name.upper(), minimum=1)
 
     @field_validator("ai_num_retries", mode="before")
     @classmethod
-    def _non_negative_whole_number(cls, value: Any) -> int:
+    def _non_negative_whole_number(cls, value: Any, info: ValidationInfo) -> int:
         # Retries default to 0, so 0 is valid here; the token and timeout
         # limits above must be at least 1.
-        number = value
-        if isinstance(number, str):
-            try:
-                number = int(number.strip())
-            except ValueError:
-                pass
-        if isinstance(number, bool) or not isinstance(number, int) or number < 0:
-            raise ValueError(
-                f"AI_NUM_RETRIES must be zero or a positive whole number; "
-                f"got {value!r}."
-            )
-        return number
+        return _whole_number(value, info.field_name.upper(), minimum=0)
 
     @field_validator("ai_json_mode", mode="before")
     @classmethod
-    def _boolean(cls, value: Any) -> bool:
+    def _json_mode_flag(cls, value: Any) -> bool:
         if isinstance(value, bool):
             return value
         text = str(value).strip().lower()
-        if text in _TRUE:
+        if text in _TRUE_FLAGS:
             return True
-        if text in _FALSE:
+        if text in _FALSE_FLAGS:
             return False
         raise ValueError(f"AI_JSON_MODE must be true or false; got {value!r}.")
 

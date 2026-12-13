@@ -597,7 +597,7 @@ def _ask(
 
     Ask with ``response_format`` when JSON mode is on; if a provider rejects
     that parameter, ask once more without it and let ``_extract_json_object``
-    recover the object.
+    recover the object. Each provider call may retry ``AI_NUM_RETRIES`` times.
     """
     params: dict[str, Any] = {
         "model": litellm_model_id(target.provider, target.model_name),
