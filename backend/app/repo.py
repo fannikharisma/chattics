@@ -11,7 +11,13 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 from app.kpis import KpiDefinition, KpiSource, input_text
-from app.workbook_import import WorkbookImport
+from app.workbook_import import (
+    WorkbookColumn,
+    WorkbookImport,
+    WorkbookKpi,
+    WorkbookRelationship,
+    WorkbookTable,
+)
 
 from sqlalchemy import text
 from sqlalchemy.orm import Session
@@ -2256,251 +2262,312 @@ def list_kpi_export_details(
     ]
 
 
-def apply_workbook(
-    session: Session, tenant_id: UUID, data: WorkbookImport
+def _apply_workbook_tables(
+    session: Session, tenant_id: UUID, tables: list[WorkbookTable]
 ) -> None:
-    """Apply a validated workbook in one transaction. The caller commits."""
-    if data.tables:
-        session.execute(
-            text(
-                """
-                update sl_tables t
-                set meaning = v.meaning, grain = v.grain
-                from unnest(
-                    cast(:names as text[]),
-                    cast(:meanings as text[]),
-                    cast(:grains as text[])
-                ) as v(name, meaning, grain)
-                where t.tenant_id = :tenant_id
-                  and t.table_name = v.name
-                """
+    """Update each table's meaning and grain in one statement."""
+    if not tables:
+        return
+    session.execute(
+        text(
+            """
+            update sl_tables t
+            set meaning = v.meaning, grain = v.grain
+            from unnest(
+                cast(:names as text[]),
+                cast(:meanings as text[]),
+                cast(:grains as text[])
+            ) as v(name, meaning, grain)
+            where t.tenant_id = :tenant_id
+              and t.table_name = v.name
+            """
+        ),
+        {
+            "tenant_id": tenant_id,
+            "names": [item.name for item in tables],
+            "meanings": [item.meaning for item in tables],
+            "grains": [item.grain for item in tables],
+        },
+    )
+
+
+def _apply_workbook_columns(
+    session: Session, tenant_id: UUID, columns: list[WorkbookColumn]
+) -> None:
+    """Update each column's meaning in one statement."""
+    if not columns:
+        return
+    session.execute(
+        text(
+            """
+            update sl_columns c
+            set meaning = v.meaning
+            from unnest(
+                cast(:tables as text[]),
+                cast(:columns as text[]),
+                cast(:meanings as text[])
+            ) as v(table_name, column_name, meaning)
+            join sl_tables t
+              on t.tenant_id = :tenant_id
+             and t.table_name = v.table_name
+            where c.tenant_id = :tenant_id
+              and c.sl_table_id = t.id
+              and c.column_name = v.column_name
+            """
+        ),
+        {
+            "tenant_id": tenant_id,
+            "tables": [item.table for item in columns],
+            "columns": [item.column for item in columns],
+            "meanings": [item.meaning for item in columns],
+        },
+    )
+
+
+def _apply_workbook_relationships(
+    session: Session, tenant_id: UUID, relationships: list[WorkbookRelationship]
+) -> None:
+    """Replace all relationships. Only called when the sheet was present."""
+    session.execute(
+        text("delete from sl_relationships where tenant_id = :tenant_id"),
+        {"tenant_id": tenant_id},
+    )
+    if not relationships:
+        return
+    session.execute(
+        text(
+            """
+            insert into sl_relationships
+                (tenant_id, from_table, from_columns, to_table, to_columns)
+            select :tenant_id, r.from_table, r.from_columns,
+                   r.to_table, r.to_columns
+            from jsonb_to_recordset(cast(:rows as jsonb))
+                 as r(from_table text, from_columns text[],
+                      to_table text, to_columns text[])
+            """
+        ),
+        {
+            "tenant_id": tenant_id,
+            "rows": json.dumps(
+                [
+                    {
+                        "from_table": item.from_table,
+                        "from_columns": list(item.from_columns),
+                        "to_table": item.to_table,
+                        "to_columns": list(item.to_columns),
+                    }
+                    for item in relationships
+                ]
             ),
-            {
-                "tenant_id": tenant_id,
-                "names": [item.name for item in data.tables],
-                "meanings": [item.meaning for item in data.tables],
-                "grains": [item.grain for item in data.tables],
-            },
-        )
+        },
+    )
 
-    if data.columns:
-        session.execute(
-            text(
-                """
-                update sl_columns c
-                set meaning = v.meaning
-                from unnest(
-                    cast(:tables as text[]),
-                    cast(:columns as text[]),
-                    cast(:meanings as text[])
-                ) as v(table_name, column_name, meaning)
-                join sl_tables t
-                  on t.tenant_id = :tenant_id
-                 and t.table_name = v.table_name
-                where c.tenant_id = :tenant_id
-                  and c.sl_table_id = t.id
-                  and c.column_name = v.column_name
-                """
-            ),
-            {
-                "tenant_id": tenant_id,
-                "tables": [item.table for item in data.columns],
-                "columns": [item.column for item in data.columns],
-                "meanings": [item.meaning for item in data.columns],
-            },
-        )
 
-    if data.has_relationships_sheet:
-        session.execute(
-            text("delete from sl_relationships where tenant_id = :tenant_id"),
-            {"tenant_id": tenant_id},
-        )
-        if data.relationships:
-            session.execute(
-                text(
-                    """
-                    insert into sl_relationships
-                        (tenant_id, from_table, from_columns, to_table,
-                         to_columns)
-                    select :tenant_id, r.from_table, r.from_columns,
-                           r.to_table, r.to_columns
-                    from jsonb_to_recordset(cast(:rows as jsonb))
-                         as r(from_table text, from_columns text[],
-                              to_table text, to_columns text[])
-                    """
-                ),
-                {
-                    "tenant_id": tenant_id,
-                    "rows": json.dumps(
-                        [
-                            {
-                                "from_table": item.from_table,
-                                "from_columns": list(item.from_columns),
-                                "to_table": item.to_table,
-                                "to_columns": list(item.to_columns),
-                            }
-                            for item in data.relationships
-                        ]
-                    ),
-                },
-            )
-
-    if data.kpis:
-        payload = [
-            {
-                "name": item.name,
-                "also_called": item.also_called,
-                "description": item.description,
-                "grain": item.grain,
-                "time_column": item.time_column,
-                "formula": item.formula,
-                "default_period_days": item.default_period_days,
-                "unit": item.unit,
-            }
-            for item in data.kpis
-        ]
-        session.execute(
-            text(
-                """
-                update kpis k
-                set name = v.name, also_called = v.also_called,
-                    description = v.description, grain = v.grain,
-                    time_column = v.time_column, formula = v.formula,
-                    default_period_days = v.default_period_days,
-                    unit = v.unit
-                from jsonb_to_recordset(cast(:rows as jsonb))
-                     as v(name text, also_called text, description text,
-                          grain text, time_column text, formula text,
-                          default_period_days integer, unit text)
+def _upsert_workbook_kpis(
+    session: Session, tenant_id: UUID, kpis: list[WorkbookKpi]
+) -> dict[str, UUID]:
+    """Insert or update KPIs by name, then map casefolded name → id."""
+    payload = [
+        {
+            "name": item.name,
+            "also_called": item.also_called,
+            "description": item.description,
+            "grain": item.grain,
+            "time_column": item.time_column,
+            "formula": item.formula,
+            "default_period_days": item.default_period_days,
+            "unit": item.unit,
+        }
+        for item in kpis
+    ]
+    session.execute(
+        text(
+            """
+            update kpis k
+            set name = v.name, also_called = v.also_called,
+                description = v.description, grain = v.grain,
+                time_column = v.time_column, formula = v.formula,
+                default_period_days = v.default_period_days,
+                unit = v.unit
+            from jsonb_to_recordset(cast(:rows as jsonb))
+                 as v(name text, also_called text, description text,
+                      grain text, time_column text, formula text,
+                      default_period_days integer, unit text)
+            where k.tenant_id = :tenant_id
+              and lower(k.name) = lower(v.name)
+            """
+        ),
+        {"tenant_id": tenant_id, "rows": json.dumps(payload)},
+    )
+    session.execute(
+        text(
+            """
+            insert into kpis
+                (tenant_id, name, also_called, description, grain,
+                 time_column, formula, default_period_days, unit)
+            select :tenant_id, v.name, v.also_called, v.description,
+                   v.grain, v.time_column, v.formula,
+                   v.default_period_days, v.unit
+            from jsonb_to_recordset(cast(:rows as jsonb))
+                 as v(name text, also_called text, description text,
+                      grain text, time_column text, formula text,
+                      default_period_days integer, unit text)
+            where not exists (
+                select 1 from kpis k
                 where k.tenant_id = :tenant_id
                   and lower(k.name) = lower(v.name)
-                """
-            ),
-            {"tenant_id": tenant_id, "rows": json.dumps(payload)},
-        )
-        session.execute(
-            text(
-                """
-                insert into kpis
-                    (tenant_id, name, also_called, description, grain,
-                     time_column, formula, default_period_days, unit)
-                select :tenant_id, v.name, v.also_called, v.description,
-                       v.grain, v.time_column, v.formula,
-                       v.default_period_days, v.unit
-                from jsonb_to_recordset(cast(:rows as jsonb))
-                     as v(name text, also_called text, description text,
-                          grain text, time_column text, formula text,
-                          default_period_days integer, unit text)
-                where not exists (
-                    select 1 from kpis k
-                    where k.tenant_id = :tenant_id
-                      and lower(k.name) = lower(v.name)
-                )
-                """
-            ),
-            {"tenant_id": tenant_id, "rows": json.dumps(payload)},
-        )
-
-        kpi_ids = {
-            row["name"].casefold(): row["id"]
-            for row in session.execute(
-                text("select id, name from kpis where tenant_id = :tenant_id"),
-                {"tenant_id": tenant_id},
-            ).mappings()
-        }
-        workbook_ids = list(
-            {kpi_ids[item.name.casefold()] for item in data.kpis}
-        )
-        session.execute(
-            text(
-                "delete from kpi_inputs "
-                "where tenant_id = :tenant_id "
-                "and kpi_id = any(cast(:ids as uuid[]))"
-            ),
-            {"tenant_id": tenant_id, "ids": workbook_ids},
-        )
-        session.execute(
-            text(
-                "delete from kpi_rules "
-                "where tenant_id = :tenant_id "
-                "and kpi_id = any(cast(:ids as uuid[]))"
-            ),
-            {"tenant_id": tenant_id, "ids": workbook_ids},
-        )
-
-        column_ids = {
-            (row["table_name"], row["column_name"]): row["id"]
-            for row in session.execute(
-                text(
-                    """
-                    select t.table_name, c.column_name, c.id
-                    from sl_columns c
-                    join sl_tables t
-                      on t.tenant_id = c.tenant_id
-                     and t.id = c.sl_table_id
-                    where c.tenant_id = :tenant_id
-                    """
-                ),
-                {"tenant_id": tenant_id},
-            ).mappings()
-        }
-
-        inputs: list[dict[str, object]] = []
-        rules: list[dict[str, object]] = []
-        for kpi in data.kpis:
-            kpi_id = kpi_ids[kpi.name.casefold()]
-            for index, item in enumerate(kpi.inputs):
-                if item.source_type == "column":
-                    table_name, _, column_name = item.source.rpartition(".")
-                    source_ref = column_ids[(table_name, column_name)]
-                else:
-                    source_ref = kpi_ids[item.source.casefold()]
-                inputs.append(
-                    {
-                        "kpi_id": str(kpi_id),
-                        "source_type": item.source_type,
-                        "source_ref": str(source_ref),
-                        "label": item.label,
-                        "ord": index,
-                    }
-                )
-            for index, rule in enumerate(kpi.rules):
-                rules.append(
-                    {"kpi_id": str(kpi_id), "rule": rule, "ord": index}
-                )
-
-        if inputs:
-            session.execute(
-                text(
-                    """
-                    insert into kpi_inputs
-                        (tenant_id, kpi_id, source_type, source_ref,
-                         label, created_at)
-                    select :tenant_id, v.kpi_id, v.source_type,
-                           v.source_ref, v.label,
-                           now() + (v.ord * interval '1 microsecond')
-                    from jsonb_to_recordset(cast(:rows as jsonb))
-                         as v(kpi_id uuid, source_type text,
-                              source_ref uuid, label text, ord int)
-                    """
-                ),
-                {"tenant_id": tenant_id, "rows": json.dumps(inputs)},
             )
-        if rules:
-            session.execute(
-                text(
-                    """
-                    insert into kpi_rules
-                        (tenant_id, kpi_id, rule, created_at)
-                    select :tenant_id, v.kpi_id, v.rule,
-                           now() + (v.ord * interval '1 microsecond')
-                    from jsonb_to_recordset(cast(:rows as jsonb))
-                         as v(kpi_id uuid, rule text, ord int)
-                    """
-                ),
-                {"tenant_id": tenant_id, "rows": json.dumps(rules)},
-            )
+            """
+        ),
+        {"tenant_id": tenant_id, "rows": json.dumps(payload)},
+    )
+    return {
+        row["name"].casefold(): row["id"]
+        for row in session.execute(
+            text("select id, name from kpis where tenant_id = :tenant_id"),
+            {"tenant_id": tenant_id},
+        ).mappings()
+    }
 
+
+def _workbook_column_ids(
+    session: Session, tenant_id: UUID
+) -> dict[tuple[str, str], UUID]:
+    """Map (table name, column name) → column id for the Tenant."""
+    return {
+        (row["table_name"], row["column_name"]): row["id"]
+        for row in session.execute(
+            text(
+                """
+                select t.table_name, c.column_name, c.id
+                from sl_columns c
+                join sl_tables t
+                  on t.tenant_id = c.tenant_id
+                 and t.id = c.sl_table_id
+                where c.tenant_id = :tenant_id
+                """
+            ),
+            {"tenant_id": tenant_id},
+        ).mappings()
+    }
+
+
+def _workbook_kpi_children(
+    kpis: list[WorkbookKpi],
+    kpi_ids: dict[str, UUID],
+    column_ids: dict[tuple[str, str], UUID],
+) -> tuple[list[dict[str, object]], list[dict[str, object]]]:
+    """Resolve input source names to ids and build insert rows."""
+    inputs: list[dict[str, object]] = []
+    rules: list[dict[str, object]] = []
+    for kpi in kpis:
+        kpi_id = kpi_ids[kpi.name.casefold()]
+        for index, item in enumerate(kpi.inputs):
+            if item.source_type == "column":
+                table_name, _, column_name = item.source.rpartition(".")
+                source_ref = column_ids[(table_name, column_name)]
+            else:
+                source_ref = kpi_ids[item.source.casefold()]
+            inputs.append(
+                {
+                    "kpi_id": str(kpi_id),
+                    "source_type": item.source_type,
+                    "source_ref": str(source_ref),
+                    "label": item.label,
+                    "ord": index,
+                }
+            )
+        for index, rule in enumerate(kpi.rules):
+            rules.append(
+                {"kpi_id": str(kpi_id), "rule": rule, "ord": index}
+            )
+    return inputs, rules
+
+
+def _insert_workbook_kpi_inputs(
+    session: Session, tenant_id: UUID, rows: list[dict[str, object]]
+) -> None:
+    if not rows:
+        return
+    session.execute(
+        text(
+            """
+            insert into kpi_inputs
+                (tenant_id, kpi_id, source_type, source_ref,
+                 label, created_at)
+            select :tenant_id, v.kpi_id, v.source_type,
+                   v.source_ref, v.label,
+                   now() + (v.ord * interval '1 microsecond')
+            from jsonb_to_recordset(cast(:rows as jsonb))
+                 as v(kpi_id uuid, source_type text,
+                      source_ref uuid, label text, ord int)
+            """
+        ),
+        {"tenant_id": tenant_id, "rows": json.dumps(rows)},
+    )
+
+
+def _insert_workbook_kpi_rules(
+    session: Session, tenant_id: UUID, rows: list[dict[str, object]]
+) -> None:
+    if not rows:
+        return
+    session.execute(
+        text(
+            """
+            insert into kpi_rules
+                (tenant_id, kpi_id, rule, created_at)
+            select :tenant_id, v.kpi_id, v.rule,
+                   now() + (v.ord * interval '1 microsecond')
+            from jsonb_to_recordset(cast(:rows as jsonb))
+                 as v(kpi_id uuid, rule text, ord int)
+            """
+        ),
+        {"tenant_id": tenant_id, "rows": json.dumps(rows)},
+    )
+
+
+def _delete_workbook_kpi_children(
+    session: Session, tenant_id: UUID, kpi_ids: list[UUID]
+) -> None:
+    """Clear the inputs and rules of every KPI present in the workbook."""
+    params = {"tenant_id": tenant_id, "ids": kpi_ids}
+    session.execute(
+        text(
+            "delete from kpi_inputs "
+            "where tenant_id = :tenant_id "
+            "and kpi_id = any(cast(:ids as uuid[]))"
+        ),
+        params,
+    )
+    session.execute(
+        text(
+            "delete from kpi_rules "
+            "where tenant_id = :tenant_id "
+            "and kpi_id = any(cast(:ids as uuid[]))"
+        ),
+        params,
+    )
+
+
+def _apply_workbook_kpis(
+    session: Session, tenant_id: UUID, kpis: list[WorkbookKpi]
+) -> None:
+    """Upsert KPIs, then replace their inputs and rules."""
+    if not kpis:
+        return
+    kpi_ids = _upsert_workbook_kpis(session, tenant_id, kpis)
+    workbook_ids = list({kpi_ids[kpi.name.casefold()] for kpi in kpis})
+    _delete_workbook_kpi_children(session, tenant_id, workbook_ids)
+    inputs, rules = _workbook_kpi_children(
+        kpis, kpi_ids, _workbook_column_ids(session, tenant_id)
+    )
+    _insert_workbook_kpi_inputs(session, tenant_id, inputs)
+    _insert_workbook_kpi_rules(session, tenant_id, rules)
+
+
+def _refresh_semantic_status(session: Session, tenant_id: UUID) -> None:
+    """Mark each table described only when it and all its columns have meaning."""
     session.execute(
         text(
             """
@@ -2522,6 +2589,18 @@ def apply_workbook(
         ),
         {"tenant_id": tenant_id},
     )
+
+
+def apply_workbook(
+    session: Session, tenant_id: UUID, data: WorkbookImport
+) -> None:
+    """Apply a validated workbook in one transaction. The caller commits."""
+    _apply_workbook_tables(session, tenant_id, data.tables)
+    _apply_workbook_columns(session, tenant_id, data.columns)
+    if data.has_relationships_sheet:
+        _apply_workbook_relationships(session, tenant_id, data.relationships)
+    _apply_workbook_kpis(session, tenant_id, data.kpis)
+    _refresh_semantic_status(session, tenant_id)
 
 
 @dataclass(frozen=True, slots=True)
