@@ -38,12 +38,10 @@ async function TenantsAccess({
   if (context.identity.role !== "platform_admin") {
     return (
       <div className="mx-auto w-full max-w-[680px] py-16">
-        <h1 className="text-3xl font-semibold tracking-tight text-foreground">
-          You do not have access to this page
-        </h1>
-        <p className="mt-2 text-base text-muted-foreground">
-          Tenants are managed by a Platform Admin.
-        </p>
+        <PageHeader
+          title="You do not have access to this page"
+          description="Tenants are managed by a Platform Admin."
+        />
         <Link
           href="/conversations"
           className={buttonClasses({ variant: "secondary", className: "mt-5" })}
