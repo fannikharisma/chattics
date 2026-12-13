@@ -954,22 +954,16 @@ class QueryLogPage:
     askers: list[QueryLogAsker]
 
 
-def _query_log_filters(
+def _query_log_where(
     tenant_id: UUID,
     search: str | None,
     user_id: UUID | None,
     verdict: str,
     result: str,
-    limit: int,
-    offset: int,
 ) -> tuple[str, dict[str, Any]]:
-    """Build the WHERE clause and parameters for one filtered page."""
+    """Build the WHERE clause and filter parameters for one page."""
     conditions = ["q.tenant_id = :tenant_id"]
-    params: dict[str, Any] = {
-        "tenant_id": tenant_id,
-        "limit": limit,
-        "offset": offset,
-    }
+    params: dict[str, Any] = {"tenant_id": tenant_id}
     search = search.strip() if search else None
     if search:
         conditions.append("q.question ilike :pattern")
@@ -1021,9 +1015,10 @@ def list_query_log(
     ``count(*) over ()`` returns the filtered total with the page, so the list
     is one query. The askers query is small and uses indexed columns.
     """
-    where, params = _query_log_filters(
-        tenant_id, search, user_id, verdict, result, limit, offset
+    where, params = _query_log_where(
+        tenant_id, search, user_id, verdict, result
     )
+    params.update({"limit": limit, "offset": offset})
     rows = session.execute(
         text(
             """
@@ -2507,7 +2502,7 @@ def _workbook_column_ids(
     }
 
 
-def _workbook_kpi_children(
+def _workbook_kpi_rows(
     kpis: list[WorkbookKpi],
     kpi_ids: dict[str, UUID],
     column_ids: dict[tuple[str, str], UUID],
@@ -2582,7 +2577,7 @@ def _insert_workbook_kpi_rules(
     )
 
 
-def _delete_workbook_kpi_children(
+def _delete_workbook_kpi_rows(
     session: Session, tenant_id: UUID, kpi_ids: list[UUID]
 ) -> None:
     """Clear the inputs and rules of every KPI present in the workbook."""
@@ -2613,8 +2608,8 @@ def _apply_workbook_kpis(
         return
     kpi_ids = _upsert_workbook_kpis(session, tenant_id, kpis)
     workbook_ids = list({kpi_ids[kpi.name.casefold()] for kpi in kpis})
-    _delete_workbook_kpi_children(session, tenant_id, workbook_ids)
-    inputs, rules = _workbook_kpi_children(
+    _delete_workbook_kpi_rows(session, tenant_id, workbook_ids)
+    inputs, rules = _workbook_kpi_rows(
         kpis, kpi_ids, _workbook_column_ids(session, tenant_id)
     )
     _insert_workbook_kpi_inputs(session, tenant_id, inputs)
