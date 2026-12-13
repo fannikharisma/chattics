@@ -1,6 +1,14 @@
+from types import SimpleNamespace
+
 import pytest
 
-from app.ai import AIAnswer, FakeAI, ModelTarget, parse_answer_json
+from app.ai import (
+    AIAnswer,
+    FakeAI,
+    ModelTarget,
+    _hit_token_cap,
+    parse_answer_json,
+)
 from app.connectors.base import ResultSet
 from app.connectors.fake import FakeConnector
 from app.errors import AppError
@@ -85,6 +93,40 @@ def test_ai_contract_skips_a_brace_in_the_prose() -> None:
     )
 
     assert answer.query_text == "select 1"
+
+
+def _reply(content: object, finish_reason: str | None) -> object:
+    return SimpleNamespace(
+        choices=[
+            SimpleNamespace(
+                message=SimpleNamespace(content=content), finish_reason=finish_reason
+            )
+        ]
+    )
+
+
+@pytest.mark.parametrize("content", [None, "", "   "])
+def test_retry_rule_catches_an_empty_token_capped_reply(content: object) -> None:
+    assert _hit_token_cap(_reply(content, "length")) is True
+
+
+@pytest.mark.parametrize(
+    ("content", "finish_reason"),
+    [
+        ('{"kind":"answer"}', "length"),
+        (None, "stop"),
+        ("", None),
+    ],
+)
+def test_retry_rule_ignores_other_replies(
+    content: object, finish_reason: str | None
+) -> None:
+    assert _hit_token_cap(_reply(content, finish_reason)) is False
+
+
+@pytest.mark.parametrize("reply", [None, SimpleNamespace(choices=[])])
+def test_retry_rule_ignores_a_malformed_response(reply: object) -> None:
+    assert _hit_token_cap(reply) is False
 
 
 def test_ai_contract_requires_fields_for_its_kind() -> None:

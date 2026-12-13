@@ -334,12 +334,28 @@ def _briefing_json(briefing: dict[str, Any]) -> str:
     )
 
 
-def _answer_content(response: Any) -> str:
+def _hit_token_cap(response: Any) -> bool:
+    """Whether a reply is empty because the model hit its output-token cap."""
     try:
-        content = response.choices[0].message.content
+        choice = response.choices[0]
+        content = choice.message.content
+        reason = choice.finish_reason
+    except (AttributeError, IndexError, TypeError):
+        return False
+    has_text = isinstance(content, str) and bool(content.strip())
+    return reason == "length" and not has_text
+
+
+def _answer_content(response: Any, label: str = "AI answer") -> str:
+    try:
+        choice = response.choices[0]
+        content = choice.message.content
+        reason = choice.finish_reason
     except (AttributeError, IndexError, TypeError) as exc:
         raise AppError("ai_malformed", _MALFORMED_MESSAGE, 422) from exc
     if not isinstance(content, str) or not content.strip():
+        # Never log the reply text; only why it was empty.
+        logger.warning("%s empty (finish_reason=%s, content empty)", label, reason)
         raise AppError("ai_malformed", _MALFORMED_MESSAGE, 422)
     return content
 
@@ -592,6 +608,7 @@ def _ask(
     briefing: dict[str, Any],
     max_tokens: int,
     settings: Settings,
+    json_mode: bool,
 ) -> Any:
     """One completion at the model boundary, tuned by the AI settings.
 
@@ -611,7 +628,7 @@ def _ask(
         "max_tokens": max_tokens,
         "num_retries": settings.ai_num_retries,
     }
-    if not settings.ai_json_mode:
+    if not json_mode:
         return completion(**params)
     try:
         return completion(**params, response_format={"type": "json_object"})
@@ -632,19 +649,37 @@ class LiteLLMAnswerer:
         self._settings = settings
 
     def answer(self, briefing: dict[str, Any], target: ModelTarget) -> AIAnswer:
-        try:
-            response = _ask(
-                target,
-                _ANSWER_INSTRUCTIONS,
-                briefing,
-                self._settings.ai_answer_max_tokens,
-                self._settings,
+        attempts = (
+            (self._settings.ai_answer_max_tokens, self._settings.ai_json_mode),
+            (self._settings.ai_retry_max_tokens, self._settings.ai_retry_json_mode),
+        )
+        for attempt, (max_tokens, json_mode) in enumerate(attempts):
+            try:
+                response = _ask(
+                    target,
+                    _ANSWER_INSTRUCTIONS,
+                    briefing,
+                    max_tokens,
+                    self._settings,
+                    json_mode=json_mode,
+                )
+            except Exception as exc:
+                # Provider errors can echo request details: log the class only.
+                logger.warning("AI answer call failed: %s", type(exc).__name__)
+                raise AppError(
+                    "ai_unavailable", _AI_UNAVAILABLE_MESSAGE, 502
+                ) from exc
+            if attempt or not _hit_token_cap(response):
+                break
+            logger.warning(
+                "AI answer empty (finish_reason=length, content empty); "
+                "retrying once with %d tokens and JSON mode %s.",
+                self._settings.ai_retry_max_tokens,
+                "on" if self._settings.ai_retry_json_mode else "off",
             )
-        except Exception as exc:
-            # Provider errors can echo request details: log the class only.
-            logger.warning("AI answer call failed: %s", type(exc).__name__)
-            raise AppError("ai_unavailable", _AI_UNAVAILABLE_MESSAGE, 502) from exc
-        return _parse_or_malformed(AIAnswer, _answer_content(response), "AI answer")
+        return _parse_or_malformed(
+            AIAnswer, _answer_content(response, "AI answer"), "AI answer"
+        )
 
     def suggest_chart(
         self, briefing: dict[str, Any], target: ModelTarget
@@ -656,6 +691,7 @@ class LiteLLMAnswerer:
                 briefing,
                 self._settings.ai_chart_max_tokens,
                 self._settings,
+                json_mode=self._settings.ai_json_mode,
             )
         except Exception as exc:
             logger.warning(
@@ -665,7 +701,9 @@ class LiteLLMAnswerer:
                 "ai_unavailable", _AI_UNAVAILABLE_MESSAGE, 502
             ) from exc
         return _parse_or_malformed(
-            ChartSuggestion, _answer_content(response), "AI chart suggestion"
+            ChartSuggestion,
+            _answer_content(response, "AI chart suggestion"),
+            "AI chart suggestion",
         )
 
     def suggest_layout(
@@ -678,6 +716,7 @@ class LiteLLMAnswerer:
                 briefing,
                 self._settings.ai_layout_max_tokens,
                 self._settings,
+                json_mode=self._settings.ai_json_mode,
             )
         except Exception as exc:
             logger.warning("AI layout suggestion failed: %s", type(exc).__name__)
@@ -685,7 +724,9 @@ class LiteLLMAnswerer:
                 "ai_unavailable", _AI_UNAVAILABLE_MESSAGE, 502
             ) from exc
         return _parse_or_malformed(
-            LayoutSuggestion, _answer_content(response), "AI layout suggestion"
+            LayoutSuggestion,
+            _answer_content(response, "AI layout suggestion"),
+            "AI layout suggestion",
         )
 
     def test_model(self, target: ModelTarget) -> ModelTestResult:
