@@ -23,14 +23,12 @@ from litellm.exceptions import (
 )
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
+from app.config import Settings, get_settings
 from app.errors import AppError
 
 logger = logging.getLogger(__name__)
 
-_MAX_TEST_SECONDS = 20
 _HELLO = "hello"
-_MAX_ANSWER_SECONDS = 60
-_MAX_ANSWER_TOKENS = 1500
 _MALFORMED_MESSAGE = "The AI reply could not be read. Please ask again."
 _AI_UNAVAILABLE_MESSAGE = "The AI could not answer right now. Please try again."
 NO_TENANT_DATA_MESSAGE = "No Tenant data was sent — only the word hello."
@@ -589,12 +587,17 @@ class FakeAI:
 
 
 def _ask(
-    target: ModelTarget, system: str, briefing: dict[str, Any], max_tokens: int
+    target: ModelTarget,
+    system: str,
+    briefing: dict[str, Any],
+    max_tokens: int,
+    settings: Settings,
 ) -> Any:
-    """One JSON-mode completion at the model boundary.
+    """One completion at the model boundary, tuned by the AI settings.
 
-    Ask with ``response_format``; if a provider rejects that parameter, ask
-    once more without it and let ``_extract_json_object`` recover the object.
+    Ask with ``response_format`` when JSON mode is on; if a provider rejects
+    that parameter, ask once more without it and let ``_extract_json_object``
+    recover the object.
     """
     params: dict[str, Any] = {
         "model": litellm_model_id(target.provider, target.model_name),
@@ -604,10 +607,12 @@ def _ask(
         ],
         "api_key": target.api_key,
         "api_base": target.address or None,
-        "timeout": _MAX_ANSWER_SECONDS,
+        "timeout": settings.ai_timeout_seconds,
         "max_tokens": max_tokens,
-        "num_retries": 0,
+        "num_retries": settings.ai_num_retries,
     }
+    if not settings.ai_json_mode:
+        return completion(**params)
     try:
         return completion(**params, response_format={"type": "json_object"})
     except BadRequestError as exc:
@@ -623,10 +628,17 @@ def _ask(
 class LiteLLMAnswerer:
     """The real model: one model test plus the strict JSON answer path."""
 
+    def __init__(self, settings: Settings) -> None:
+        self._settings = settings
+
     def answer(self, briefing: dict[str, Any], target: ModelTarget) -> AIAnswer:
         try:
             response = _ask(
-                target, _ANSWER_INSTRUCTIONS, briefing, _MAX_ANSWER_TOKENS
+                target,
+                _ANSWER_INSTRUCTIONS,
+                briefing,
+                self._settings.ai_answer_max_tokens,
+                self._settings,
             )
         except Exception as exc:
             # Provider errors can echo request details: log the class only.
@@ -638,7 +650,13 @@ class LiteLLMAnswerer:
         self, briefing: dict[str, Any], target: ModelTarget
     ) -> ChartSuggestion:
         try:
-            response = _ask(target, _SUGGEST_INSTRUCTIONS, briefing, 300)
+            response = _ask(
+                target,
+                _SUGGEST_INSTRUCTIONS,
+                briefing,
+                self._settings.ai_chart_max_tokens,
+                self._settings,
+            )
         except Exception as exc:
             logger.warning(
                 "AI chart suggestion failed: %s", type(exc).__name__
@@ -654,7 +672,13 @@ class LiteLLMAnswerer:
         self, briefing: dict[str, Any], target: ModelTarget
     ) -> LayoutSuggestion:
         try:
-            response = _ask(target, _LAYOUT_INSTRUCTIONS, briefing, 500)
+            response = _ask(
+                target,
+                _LAYOUT_INSTRUCTIONS,
+                briefing,
+                self._settings.ai_layout_max_tokens,
+                self._settings,
+            )
         except Exception as exc:
             logger.warning("AI layout suggestion failed: %s", type(exc).__name__)
             raise AppError(
@@ -672,7 +696,8 @@ class LiteLLMAnswerer:
                 messages=[{"role": "user", "content": _HELLO}],
                 api_key=target.api_key,
                 api_base=target.address or None,
-                timeout=_MAX_TEST_SECONDS,
+                timeout=self._settings.ai_test_timeout_seconds,
+                num_retries=self._settings.ai_num_retries,
             )
         except Exception as exc:
             code = _failure_code(exc)
@@ -683,4 +708,4 @@ class LiteLLMAnswerer:
 
 def get_ai() -> AI:
     """FastAPI dependency. Tests override this with the fake; nothing else supplies an AI."""
-    return LiteLLMAnswerer()
+    return LiteLLMAnswerer(get_settings())
