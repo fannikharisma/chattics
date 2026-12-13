@@ -12,10 +12,6 @@ import { ModelSettingsCard } from "./model-settings-card";
 export default function ModelSettingsPage() {
   return (
     <div className="mx-auto w-full max-w-[760px]">
-      <PageHeader
-        title="Model settings"
-        description="The AI that writes Queries for this Tenant."
-      />
       <Suspense fallback={<ModelSettingsFallback />}>
         <ModelSettingsAccess />
       </Suspense>
@@ -29,10 +25,11 @@ async function ModelSettingsAccess() {
   if (context.identity.role === "user") {
     return (
       <div className="mx-auto w-full max-w-[680px] py-16">
-        <h2 className="text-3xl font-semibold tracking-tight text-foreground">
-          You do not have access to this page
-        </h2>
-        <p className="mt-2 text-base text-muted-foreground">
+        <PageHeader
+          title="Model settings"
+          description="You do not have access to this page"
+        />
+        <p className="text-base text-muted-foreground">
           The AI model is managed by a Tenant Admin.
         </p>
         <Link
@@ -47,14 +44,28 @@ async function ModelSettingsAccess() {
 
   if (context.identity.role === "platform_admin" && !context.tenant) {
     return (
-      <p className="rounded-card border border-border bg-card px-6 py-7 text-center text-muted-foreground shadow-card">
-        Choose a Tenant to set its AI model.
-      </p>
+      <>
+        <PageHeader
+          title="Model settings"
+          description="The AI that writes Queries for this Tenant."
+        />
+        <p className="rounded-card border border-border bg-card px-6 py-7 text-center text-muted-foreground shadow-card">
+          Choose a Tenant to set its AI model.
+        </p>
+      </>
     );
   }
 
   const settings = await serverFetch<ModelSettings>("/model-settings");
-  return <ModelSettingsCard settings={settings} />;
+  return (
+    <>
+      <PageHeader
+        title="Model settings"
+        description="The AI that writes Queries for this Tenant."
+      />
+      <ModelSettingsCard settings={settings} />
+    </>
+  );
 }
 
 function ModelSettingsFallback() {

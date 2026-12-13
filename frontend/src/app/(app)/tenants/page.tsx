@@ -39,9 +39,12 @@ async function TenantsAccess({
     return (
       <div className="mx-auto w-full max-w-[680px] py-16">
         <PageHeader
-          title="You do not have access to this page"
-          description="Tenants are managed by a Platform Admin."
+          title="Tenants"
+          description="You do not have access to this page"
         />
+        <p className="text-base text-muted-foreground">
+          Tenants are managed by a Platform Admin.
+        </p>
         <Link
           href="/conversations"
           className={buttonClasses({ variant: "secondary", className: "mt-5" })}

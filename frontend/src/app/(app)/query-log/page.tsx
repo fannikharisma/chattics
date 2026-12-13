@@ -40,12 +40,12 @@ async function QueryLogAccess({
   if (context.identity.role === "user") {
     return (
       <>
-        <PageHeader title="Query Log" />
+        <PageHeader
+          title="Query Log"
+          description="You do not have access to this page"
+        />
         <div className="mx-auto w-full max-w-[680px] py-16">
-          <h2 className="text-3xl font-semibold tracking-tight text-foreground">
-            You do not have access to this page
-          </h2>
-          <p className="mt-2 text-base text-muted-foreground">
+          <p className="text-base text-muted-foreground">
             The Query Log is read by a Tenant Admin.
           </p>
           <Link

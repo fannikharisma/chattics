@@ -12,10 +12,6 @@ import { DataSourceCard } from "./data-source-card";
 export default function DataSourcePage() {
   return (
     <div className="mx-auto w-full max-w-[760px]">
-      <PageHeader
-        title="Data Source"
-        description="Where this Tenant’s business data lives. Access is read-only."
-      />
       <Suspense fallback={<DataSourceFallback />}>
         <DataSourceAccess />
       </Suspense>
@@ -29,10 +25,11 @@ async function DataSourceAccess() {
   if (context.identity.role === "user") {
     return (
       <div className="mx-auto w-full max-w-[680px] py-16">
-        <h2 className="text-3xl font-semibold tracking-tight text-foreground">
-          You do not have access to this page
-        </h2>
-        <p className="mt-2 text-base text-muted-foreground">
+        <PageHeader
+          title="Data Source"
+          description="You do not have access to this page"
+        />
+        <p className="text-base text-muted-foreground">
           The Data Source is managed by a Tenant Admin.
         </p>
         <Link
@@ -47,9 +44,15 @@ async function DataSourceAccess() {
 
   if (context.identity.role === "platform_admin" && !context.tenant) {
     return (
-      <p className="rounded-card border border-border bg-card px-6 py-7 text-center text-muted-foreground shadow-card">
-        Choose a Tenant to connect its Data Source.
-      </p>
+      <>
+        <PageHeader
+          title="Data Source"
+          description="Where this Tenant’s business data lives. Access is read-only."
+        />
+        <p className="rounded-card border border-border bg-card px-6 py-7 text-center text-muted-foreground shadow-card">
+          Choose a Tenant to connect its Data Source.
+        </p>
+      </>
     );
   }
 
@@ -59,10 +62,16 @@ async function DataSourceAccess() {
   ]);
 
   return (
-    <DataSourceCard
-      dataSource={dataSource}
-      connectionFields={connectionFields.fields}
-    />
+    <>
+      <PageHeader
+        title="Data Source"
+        description="Where this Tenant’s business data lives. Access is read-only."
+      />
+      <DataSourceCard
+        dataSource={dataSource}
+        connectionFields={connectionFields.fields}
+      />
+    </>
   );
 }
 

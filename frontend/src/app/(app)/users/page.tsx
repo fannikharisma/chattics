@@ -38,12 +38,12 @@ async function UsersAccess({
   if (context.identity.role === "user") {
     return (
       <>
-        <PageHeader title="Users" />
+        <PageHeader
+          title="Users"
+          description="You do not have access to this page"
+        />
         <div className="mx-auto w-full max-w-[680px] py-16">
-          <h2 className="text-3xl font-semibold tracking-tight text-foreground">
-            You do not have access to this page
-          </h2>
-          <p className="mt-2 text-base text-muted-foreground">
+          <p className="text-base text-muted-foreground">
             Users are managed by a Tenant Admin.
           </p>
           <Link
