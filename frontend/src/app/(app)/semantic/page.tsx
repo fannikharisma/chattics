@@ -43,9 +43,12 @@ async function SemanticContent({
     return (
       <div className="mx-auto w-full max-w-[680px] py-16">
         <PageHeader
-          title="You do not have access to this page"
-          description="The Semantic Layer is managed by a Tenant Admin."
+          title="Semantic Layer"
+          description="You do not have access to this page"
         />
+        <p className="text-base text-muted-foreground">
+          The Semantic Layer is managed by a Tenant Admin.
+        </p>
         <Link
           href="/conversations"
           className={buttonClasses({
