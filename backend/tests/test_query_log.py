@@ -260,7 +260,7 @@ def test_detail_contains_every_audit_field(client, db):
         text(
             """
             insert into kpis (tenant_id, name, grain, time_column, formula)
-            values (:tenant_id, 'On-time delivery rate', 'monthly', 'month',
+            values (:tenant_id, 'On-time delivery rate', 'month', 'month',
                     'delivered on time divided by all deliveries')
             returning id
             """

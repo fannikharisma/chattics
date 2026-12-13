@@ -23,7 +23,7 @@ _PLANT_STRUCTURE = {
 }
 _KPI = {
     "name": "Forecast accuracy (SMAPE)",
-    "grain": "monthly",
+    "grain": "month",
     "time_column": "month",
     "formula": "100 minus SMAPE of forecast units against actual units",
     "unit": "%",
@@ -448,7 +448,7 @@ def test_default_period_comes_from_the_question(
 
 @pytest.mark.parametrize(
     ("grain", "own", "days"),
-    [("monthly", None, 365), ("daily", None, 90), ("monthly", 1825, 730)],
+    [("month", None, 365), ("day", None, 90), ("month", 1825, 730)],
 )
 def test_kpi_default_period_prefers_its_own_then_its_grain(
     client, db, settings, fake_ai, grain, own, days

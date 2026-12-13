@@ -33,7 +33,7 @@ def _insert_kpi(db, tenant_id, name="Forecast accuracy (SMAPE)"):
             insert into kpis
                 (tenant_id, name, grain, time_column, formula, unit,
                  default_period_days)
-            values (:tenant_id, :name, 'monthly', 'month', 'plain formula', '%', 365)
+            values (:tenant_id, :name, 'month', 'month', 'plain formula', '%', 365)
             """
         ),
         {"tenant_id": tenant_id, "name": name},

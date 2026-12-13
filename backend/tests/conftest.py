@@ -176,6 +176,12 @@ def seed_connected_source(
 def settings() -> Settings:
     """Test settings: the test database, throwaway secrets, test-mode sign-in."""
     real = get_settings()
+    if not real.test_database_url:
+        raise RuntimeError("TEST_DATABASE_URL is not set; the test suite requires a separate test database.")
+    if real.test_database_url == real.database_url:
+        raise RuntimeError(
+            "TEST_DATABASE_URL equals DATABASE_URL; the test suite must never touch the development database."
+        )
     return real.model_copy(
         update={
             "database_url": real.test_database_url,
